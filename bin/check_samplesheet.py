@@ -2,13 +2,11 @@
 
 import pandas as pd
 import sys
-from pathlib import Path
 import argparse
 
 # argparse logic
 parser = argparse.ArgumentParser(description="Base path and samplesheet")
 
-parser.add_argument("base_path", help="base path string for fastq samples")
 parser.add_argument("samplesheet", help="path to samplesheet")
 
 args = parser.parse_args()
@@ -32,20 +30,10 @@ is_full = df.notna().all(axis=None)
 if not is_full:
     sys.exit("Missing values in dataframe")
 
-# check paths for fastq_1 and fastq_2 are valid
-path_string = Path(args.base_path)
-for col in ["fastq_1", "fastq_2"]:
-    for fastq in df[col]:
-        location = path_string.joinpath(fastq)
-        if location.is_file():
-            continue
-        else:
-            sys.exit(f"{col}: {location} cannot be found or accessed")
-
 # check that condition is "vehicle" or "E2", only valid options.
 options = ['vehicle', 'E2']
 for con in df['condition']:
     if con not in options:
         sys.exit(f"{con} is not a valid condition. Must be vehicle or E2")
 
-print(f'{args.samplesheet} is full and fastq paths are valid.')
+print(f'{args.samplesheet} is full')
