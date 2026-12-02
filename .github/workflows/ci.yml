@@ -32,4 +32,4 @@ jobs:
           miniforge-version: latest
 
       # 5. The same command you just ran
-      - run: nextflow run main.nf -profile test,local
+      - run: nextflow run main.nf -profile test,conda
