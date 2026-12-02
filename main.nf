@@ -10,12 +10,13 @@ include { CHECK_SAMPLESHEET } from './modules/local/check_samplesheet'
 
 // Workflow
 workflow {
-    // 1. validate samplesheet, build reads channel
-    CHECK_SAMPLESHEET(file(params.samplesheet, checkIfExists: true))
 
     // param checks
     if (!params.samplesheet) error "Missing --samplesheet"
     def base_dir = params.base_path ?: file(params.samplesheet).parent
+
+    // 1. validate samplesheet, build reads channel
+    CHECK_SAMPLESHEET(file(params.samplesheet, checkIfExists: true))
 
     reads = CHECK_SAMPLESHEET.out.csv
         .splitCsv(header: true)
