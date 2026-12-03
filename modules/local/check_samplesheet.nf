@@ -4,11 +4,11 @@ process CHECK_SAMPLESHEET {
     input:
     path samplesheet
 
-    output: 
+    output:
     path samplesheet, emit: csv
 
     script:
     """
-    check_samplesheet.py ${samplesheet} 
+    validate_samplesheet.sh ${samplesheet}
     """
 }
