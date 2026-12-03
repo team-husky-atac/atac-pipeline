@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# align_and_clean.sh - ATAC-seq request step 3: align, clean, and filter one sample.
+# align_and_clean.sh - ATAC-seq request steps 2 and 3: trim, align, clean, and filter one sample.
 #
-#   bash align_and_clean.sh <sample_id> <fastq_1.trim.fastq.gz> <fastq_2.trim.fastq.gz> \
+#   bash align_and_clean.sh <sample_id> <fastq_1> <fastq_2> \
 #                           <bowtie2_index_prefix> <outdir> [threads]
 #
+# <fastq_1>/<fastq_2> are the RAW reads; this script trims them with fastp first.
+#
 # Produces, under <outdir>:
+#   trim/<sample_id>_1.trim.fastq.gz, trim/<sample_id>_2.trim.fastq.gz - trimmed reads
+#   trim/<sample_id>.fastp.json, trim/<sample_id>.fastp.html           - fastp's own report
 #   align/<sample_id>.bowtie2.log         - bowtie2's own alignment summary
 #   align/<sample_id>.qc.tsv              - QC metrics, see below
 #   filtered/<sample_id>.filtered.bam(.bai) - proper pairs, MAPQ>=30, no duplicates,
 #                                              standard chromosomes only, complete
 #                                              pairs only (see note on MAPQ below)
 #
-# Follows the request's order: align -> fixmate -> sort -> markdup -> chrM% -> filter.
+# Follows the request's order: trim -> align -> fixmate -> sort -> markdup -> chrM% -> filter.
 # fixmate needs name-sorted input, so bowtie2's output is name-sorted first, then
 # coordinate-sorted again after fixmate, before markdup.
 #
@@ -49,14 +53,24 @@ for f in "$fq1" "$fq2"; do
     [[ -f "$f" ]] || { echo "error: file not found: $f" >&2; exit 1; }
 done
 
+trim_dir="$outdir/trim"
 align_dir="$outdir/align"
 clean_dir="$outdir/clean"
 filtered_dir="$outdir/filtered"
-mkdir -p "$align_dir" "$clean_dir" "$filtered_dir"
+mkdir -p "$trim_dir" "$align_dir" "$clean_dir" "$filtered_dir"
+
+echo "[$sample_id] trimming with fastp (Nextera adapter, low-quality ends)"
+fastp \
+    -i "$fq1" -I "$fq2" \
+    -o "$trim_dir/${sample_id}_1.trim.fastq.gz" -O "$trim_dir/${sample_id}_2.trim.fastq.gz" \
+    --adapter_sequence CTGTCTCTTATACACATCT --adapter_sequence_r2 CTGTCTCTTATACACATCT \
+    -j "$trim_dir/${sample_id}.fastp.json" -h "$trim_dir/${sample_id}.fastp.html" \
+    2> "$trim_dir/${sample_id}.fastp.log"
 
 echo "[$sample_id] aligning with bowtie2 --very-sensitive -X 2000"
 bowtie2 --very-sensitive -X 2000 -p "$threads" \
-    -x "$index" -1 "$fq1" -2 "$fq2" \
+    -x "$index" \
+    -1 "$trim_dir/${sample_id}_1.trim.fastq.gz" -2 "$trim_dir/${sample_id}_2.trim.fastq.gz" \
     2> "$align_dir/${sample_id}.bowtie2.log" \
     | samtools sort -n -@ "$threads" -o "$align_dir/${sample_id}.namesorted.bam" -
 
@@ -70,8 +84,6 @@ echo "[$sample_id] QC: alignment rate, duplicates, chrM share"
 total=$(samtools view -c "$clean_dir/${sample_id}.markdup.bam")
 mapped=$(samtools view -c -F 4 "$clean_dir/${sample_id}.markdup.bam")
 dup=$(samtools view -c -f 1024 "$clean_dir/${sample_id}.markdup.bam")
-# idxstats: refname, seqlen, #mapped reads, #unmapped reads (whose mate mapped here).
-# Column 3 only: a read genuinely mapped to chrM, not its unmapped mate.
 chrm=$(samtools idxstats "$clean_dir/${sample_id}.markdup.bam" \
        | awk '$1 == "chrM" {print $3; found=1} END {if (!found) print 0}')
 
@@ -80,9 +92,6 @@ alignment_rate=$(pct "$mapped" "$total")
 dup_pct=$(pct "$dup" "$mapped")
 chrm_pct=$(pct "$chrm" "$mapped")
 
-# Only filter on chromosomes this reference actually has, so an absent chromosome
-# (as in the smoke reference, which has only 6) is simply skipped rather than
-# producing a samtools warning that then has to be hidden.
 mapfile -t ref_chroms < <(samtools view -H "$clean_dir/${sample_id}.markdup.bam" \
     | awk -F'\t' '$1 == "@SQ" { for (i = 1; i <= NF; i++) if ($i ~ /^SN:/) print substr($i, 4) }')
 std_chroms=(chr1 chr2 chr3 chr4 chr5 chr6 chr7 chr8 chr9 chr10 chr11 chr12 chr13 chr14 \
