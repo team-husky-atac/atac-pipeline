@@ -1,3 +1,8 @@
+# Python cache
+__pycache__/
+*.pyc
+
+# Nextflow runtime
 work/
 .nextflow/
 .nextflow.log*
