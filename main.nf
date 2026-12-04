@@ -6,6 +6,7 @@
 
 // Includes: one line per module
 include { CHECK_SAMPLESHEET } from './modules/local/check_samplesheet'
+include { FASTQC_RAW } from './modules/local/fastqc_raw'
 
 
 // Workflow
@@ -27,10 +28,10 @@ workflow {
             [meta, [r1, r2]]
         }
 
-    reads.view()
     // 2. QC + trimming
+    FASTQC_RAW(reads)
 
-    // 3. Alignment + cleanup 
+    // 3. Alignment + cleanup
 
     // 4. Peaks + counts
 
