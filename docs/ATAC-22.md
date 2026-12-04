@@ -132,3 +132,17 @@ dependency verification remain pending.
 The local test used Python 3.12.16, PyDESeq2 0.5.4,
 and pandas 3.1.2. The shared course environment
 should use the required pandas 3.1.0 version.
+
+## PCA transformation rationale
+
+PCA uses log2(normalized counts + 1), rather than
+DESeq2's variance-stabilizing transformation (VST).
+
+This transformation reduces the influence of highly
+abundant regions while keeping the implementation
+simple and directly based on the normalized counts.
+
+Unlike VST, the log2 transformation does not explicitly
+model the mean-variance relationship. We document
+this trade-off and do not claim the two approaches
+are statistically equivalent.
