@@ -1,0 +1,21 @@
+name: atac-pipeline
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.12
+  - pandas=3.1.0
+  - fastqc=0.13.0
+  - fastp=1.4.0
+  - bowtie2=2.5.5
+  - samtools==1.23
+  - deeptools=3.5.6
+  - macs3=3.1.0
+  - subread=2.1.1
+  - bedtools=2.31.1
+  - pydeseq2=0.5.4
+  - meme=5.5.9
+  - Multiqc=1.35
+  - scikit-learn
+  - matplotlib
