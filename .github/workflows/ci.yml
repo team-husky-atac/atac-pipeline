@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}     # login shell, so conda works in later steps
+
+    steps:
+      # 1. Get the repo onto the runner
+      - uses: actions/checkout@v7
+
+      # 2. Java (Nextflow needs it)
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # 3. Nextflow, pinned to the version you use
+      - uses: nf-core/setup-nextflow@v2
+        with:
+          version: "26.04.6"
+
+      # 4. Conda, so the local profile can build environment.yml
+      - uses: conda-incubator/setup-miniconda@v4
+        with:
+          miniforge-version: latest
+
+      # 5. The same command you just ran
+      - run: nextflow run main.nf -profile test,conda
