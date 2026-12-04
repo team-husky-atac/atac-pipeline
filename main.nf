@@ -14,7 +14,7 @@ workflow {
 
     // param checks
     if (!params.samplesheet) error "Missing --samplesheet"
-    def base_dir = params.base_path ?: file(params.samplesheet).parent
+    def base_dir = params.base_path ? file(params.base_path) : file(params.samplesheet).parent
 
     // 1. validate samplesheet, build reads channel
     CHECK_SAMPLESHEET(file(params.samplesheet, checkIfExists: true))
@@ -23,8 +23,8 @@ workflow {
         .splitCsv(header: true)
         .map { row ->
             def meta = [id: row.sample_id, condition: row.condition, replicate: row.replicate]
-            def r1 = file("${base_dir}/${row.fastq_1}", checkIfExists: true)
-            def r2 = file("${base_dir}/${row.fastq_2}", checkIfExists: true)
+            def r1 = file("${base_dir.toUriString()}/${row.fastq_1}", checkIfExists: true)
+            def r2 = file("${base_dir.toUriString()}/${row.fastq_2}", checkIfExists: true)
             [meta, [r1, r2]]
         }
 
