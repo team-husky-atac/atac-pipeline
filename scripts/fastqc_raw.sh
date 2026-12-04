@@ -27,6 +27,6 @@ qc_dir="$outdir/qc_raw"
 mkdir -p "$qc_dir"
 
 echo "[$sample_id] FastQC on raw reads (before trimming)"
-fastqc -t "$threads" -o "$qc_dir" "$fq1" "$fq2"
+fastqc -t "$threads" --outdir "$qc_dir" "$fq1" "$fq2"
 
 echo "[$sample_id] done -> $qc_dir/"
