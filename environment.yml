@@ -17,3 +17,5 @@ dependencies:
   - pydeseq2=0.5.4
   - meme=5.5.9
   - Multiqc=1.35
+  - scikit-learn
+  - matplotlib
