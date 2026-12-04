@@ -6,7 +6,10 @@
 
 // Includes: one line per module
 include { CHECK_SAMPLESHEET } from './modules/local/check_samplesheet'
-include { FASTQC_RAW } from './modules/local/fastqc_raw'
+include { FASTQC_RAW }        from './modules/local/fastqc_raw'
+include { BOWTIE2_BUILD }     from './modules/local/bowtie2_build'
+include { ALIGN_AND_CLEAN }   from './modules/local/align_and_clean'
+include { MACS3_CALLPEAK }    from './modules/local/macs3_callpeak'
 
 
 // Workflow
@@ -28,12 +31,28 @@ workflow {
             [meta, [r1, r2]]
         }
 
-    // 2. QC + trimming
+    // 2. QC + trimming (fastp runs inside ALIGN_AND_CLEAN)
     FASTQC_RAW(reads)
 
     // 3. Alignment + cleanup
+    // Index: prebuilt files if given (full data), otherwise built from the FASTA (smoke set)
+    def bt2_index
+    if (params.bt2_index) {
+        bt2_index = channel.fromPath(params.bt2_index, checkIfExists: true).collect()
+    } else {
+        if (!params.fasta) error "Give --bt2_index (prebuilt index) or --fasta (to build one)"
+        BOWTIE2_BUILD(file(params.fasta, checkIfExists: true), params.bt2_prefix)
+        bt2_index = BOWTIE2_BUILD.out.index.collect()
+    }
+    ALIGN_AND_CLEAN(reads, bt2_index, params.bt2_prefix)
 
     // 4. Peaks + counts
+    MACS3_CALLPEAK(ALIGN_AND_CLEAN.out.bam, params.macs_gsize)
+
+    // one QC table across all samples, for the results page
+    MACS3_CALLPEAK.out.frip
+        .collectFile(name: 'peaks_qc.tsv', keepHeader: true, skip: 1,
+                     storeDir: "${params.outdir}/qc")
 
     // 5. Analysis
 
