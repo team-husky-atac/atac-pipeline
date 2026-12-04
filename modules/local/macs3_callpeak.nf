@@ -1,6 +1,7 @@
 process MACS3_CALLPEAK {
     tag "${meta.id}"
-
+    publishDir "${params.outdir}/peaks", mode: 'copy'
+    
     input:
     tuple val(meta), path(bam), path(bai)
     val gsize
