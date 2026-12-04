@@ -1,0 +1,75 @@
+{
+  "jobDefinitionName": "atac-pipeline",
+  "type": "container",
+  "platformCapabilities": [
+    "FARGATE"
+  ],
+  "propagateTags": true,
+  "tags": {
+    "version": "<version>",
+    "commit": "<commit>"
+  },
+  "timeout": {
+    "attemptDurationSeconds": 28800
+  },
+  "retryStrategy": {
+    "attempts": 1
+  },
+  "containerProperties": {
+    "image": "<image>",
+    "executionRoleArn": "arn:aws:iam::<account>:role/atac-batch-execution-role",
+    "fargatePlatformConfiguration": {
+      "platformVersion": "LATEST"
+    },
+    "networkConfiguration": {
+      "assignPublicIp": "ENABLED"
+    },
+    "ephemeralStorage": {
+      "sizeInGiB": 60
+    },
+    "resourceRequirements": [
+      {
+        "type": "VCPU",
+        "value": "2"
+      },
+      {
+        "type": "MEMORY",
+        "value": "16384"
+      }
+    ],
+    "environment": [
+      {
+        "name": "PIPELINE_VERSION",
+        "value": "<version>"
+      },
+      {
+        "name": "NXF_ANSI_LOG",
+        "value": "false"
+      }
+    ],
+    "logConfiguration": {
+      "logDriver": "awslogs",
+      "options": {
+        "awslogs-group": "/aws/batch/atac-pipeline",
+        "awslogs-region": "us-east-2",
+        "awslogs-stream-prefix": "atac"
+      }
+    },
+    "command": [
+      "nextflow",
+      "run",
+      "/pipeline/main.nf",
+      "--samplesheet",
+      "Ref::samplesheet",
+      "--outdir",
+      "Ref::outdir",
+      "-work-dir",
+      "Ref::workdir"
+    ]
+  },
+  "parameters": {
+    "samplesheet": "s3://atac-platform-husky/smoke/samplesheet.csv",
+    "outdir": "s3://atac-platform-husky/runs/default/results",
+    "workdir": "/tmp/work"
+  }
+}
