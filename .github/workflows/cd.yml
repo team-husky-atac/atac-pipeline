@@ -1,0 +1,73 @@
+# CD: every version tag is built, pushed to ECR (ATAC-15) and registered as a
+# Batch job definition (ATAC-16).
+#
+# Push a tag such as v1.0.0 and this runs. It signs in to the hosting AWS project
+# with the access key of the IAM user atac-cd (stored only in GitHub secrets),
+# builds the image from the Dockerfile, pushes it to ECR as atac-pipeline:1.0.0,
+# then registers a new revision of the Batch job definition pinned to that image
+# by digest. Running the smoke set on Batch is ATAC-17.
+name: CD
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-2
+  REPOSITORY: atac-pipeline
+  JOB_DEFINITION: atac-pipeline
+  DOCKERFILE: Dockerfile        # change if ATAC-14 puts the Dockerfile elsewhere
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v7.0.1
+
+      - name: Sign in to AWS with the CD user's access key
+        uses: aws-actions/configure-aws-credentials@v6.3.0
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Work out the version and the image's name
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          version=${GITHUB_REF_NAME#v}               # the tag v1.0.0 is version 1.0.0
+          echo "ACCOUNT=${account}" >> "$GITHUB_ENV"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          echo "IMAGE=${account}.dkr.ecr.${AWS_REGION}.amazonaws.com/${REPOSITORY}:${version}" >> "$GITHUB_ENV"
+          echo "Releasing version ${version}"
+
+      - name: Sign in to ECR
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${IMAGE%%/*}"
+
+      - name: Build the image
+        run: docker build -f "${DOCKERFILE}" -t "${IMAGE}" .
+
+      - name: Push it to ECR as this version
+        run: |
+          docker push "${IMAGE}"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE}")
+          echo "PINNED=${digest}" >> "$GITHUB_ENV"
+          echo "Pushed ${REPOSITORY}:${VERSION} (digest ${digest##*@})"
+
+      # ATAC-16: the platform starts a run from a job definition, so each released
+      # version gets one. The image is pinned by digest: a tag in ECR can be moved
+      # to another image, a digest cannot, so the revision always names this build.
+      - name: Register a Batch job definition for this version
+        run: |
+          sed -e "s|<account>|${ACCOUNT}|g" -e "s|<image>|${PINNED}|g" \
+              -e "s|<version>|${VERSION}|g" -e "s|<commit>|${GITHUB_SHA}|g" \
+              aws/job-definition.json > job-definition.filled.json
+          revision=$(aws batch register-job-definition \
+                       --cli-input-json file://job-definition.filled.json \
+                       --query revision --output text)
+          echo "registered ${JOB_DEFINITION}:${revision} for version ${VERSION}"

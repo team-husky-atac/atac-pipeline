@@ -1,0 +1,7 @@
+sample_id,run,fastq_1,fastq_2,condition,replicate
+veh_r1,SRR33798287,fastq/veh_r1_1.fastq.gz,fastq/veh_r1_2.fastq.gz,vehicle,1
+veh_r2,SRR33798286,fastq/veh_r2_1.fastq.gz,fastq/veh_r2_2.fastq.gz,vehicle,2
+veh_r3,SRR33798285,fastq/veh_r3_1.fastq.gz,fastq/veh_r3_2.fastq.gz,vehicle,3
+e2_r1,SRR33798278,fastq/e2_r1_1.fastq.gz,fastq/e2_r1_2.fastq.gz,E2,1
+e2_r2,SRR33798277,fastq/e2_r2_1.fastq.gz,fastq/e2_r2_2.fastq.gz,E2,2
+e2_r3,SRR33798276,fastq/e2_r3_1.fastq.gz,fastq/e2_r3_2.fastq.gz,E2,3
