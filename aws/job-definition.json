@@ -18,6 +18,7 @@
   "containerProperties": {
     "image": "<image>",
     "executionRoleArn": "arn:aws:iam::<account>:role/atac-batch-execution-role",
+    "jobRoleArn": "arn:aws:iam::<account>:role/atac-batch-job-role",
     "fargatePlatformConfiguration": {
       "platformVersion": "LATEST"
     },

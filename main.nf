@@ -6,6 +6,7 @@
 
 // Includes: one line per module
 include { CHECK_SAMPLESHEET } from './modules/local/check_samplesheet'
+include { FASTQC_RAW } from './modules/local/fastqc_raw'
 
 
 // Workflow
@@ -13,7 +14,7 @@ workflow {
 
     // param checks
     if (!params.samplesheet) error "Missing --samplesheet"
-    def base_dir = params.base_path ?: file(params.samplesheet).parent
+    def base_dir = params.base_path ? file(params.base_path) : file(params.samplesheet).parent
 
     // 1. validate samplesheet, build reads channel
     CHECK_SAMPLESHEET(file(params.samplesheet, checkIfExists: true))
@@ -22,15 +23,15 @@ workflow {
         .splitCsv(header: true)
         .map { row ->
             def meta = [id: row.sample_id, condition: row.condition, replicate: row.replicate]
-            def r1 = file("${base_dir}/${row.fastq_1}", checkIfExists: true)
-            def r2 = file("${base_dir}/${row.fastq_2}", checkIfExists: true)
+            def r1 = file("${base_dir.toUriString()}/${row.fastq_1}", checkIfExists: true)
+            def r2 = file("${base_dir.toUriString()}/${row.fastq_2}", checkIfExists: true)
             [meta, [r1, r2]]
         }
 
-    reads.view()
     // 2. QC + trimming
+    FASTQC_RAW(reads)
 
-    // 3. Alignment + cleanup 
+    // 3. Alignment + cleanup
 
     // 4. Peaks + counts
 

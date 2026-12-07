@@ -1,5 +1,7 @@
 process CHECK_SAMPLESHEET {
     tag "${samplesheet.name}"
+    
+    publishDir "${params.outdir}/samplesheet", mode: 'copy'    
 
     input:
     path samplesheet
