@@ -93,6 +93,29 @@ of downstream analysis.
 The validation script excludes staged symbolic links
 when locating original Nextflow output files.
 
+## Output publishing
+
+All five downstream processes publish their declared outputs
+to the configured `params.outdir` using copy mode.
+
+| Directory | Contents | Files |
+| --- | --- | ---: |
+| consensus/ | Consensus BED and SAF | 2 |
+| counts/ | Fragment counts and featureCounts summary | 3 |
+| annotation/ | Nearest-TSS annotations | 1 |
+| differential/ | Differential results, normalized counts, PCA and peak BEDs | 7 |
+| motifs/ | Motif enrichment results, BEDs, FASTAs and summary | 7 |
+
+The synthetic downstream integration test verifies that all
+20 declared output files are published successfully.
+
+The Dockerfile now includes the subworkflows directory,
+allowing the downstream workflow to be packaged in the
+pipeline image.
+
+Local output publishing has been validated. Docker image
+execution and AWS S3 output publishing remain to be tested.
+
 ## Limitations and pending work
 
 This test uses synthetic alignments and peak calls,

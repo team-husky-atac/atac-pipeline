@@ -96,6 +96,7 @@ cd "$TEST_DIR"
 nextflow run "$ROOT/tests/atac20_integration_test.nf" \
     --peaks_dir "$TEST_DIR/peaks" \
     --bams_dir "$TEST_DIR/bams" \
+    --outdir "$TEST_DIR/results" \
     -work-dir "$TEST_DIR/work"
 
 python3 - "$TEST_DIR" <<'PY'

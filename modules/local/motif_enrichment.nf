@@ -1,4 +1,5 @@
 process MOTIF_ENRICHMENT {
+    publishDir "${params.outdir}/motifs", mode: 'copy'
 
     tag "opening_peak_motifs"
 

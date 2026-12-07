@@ -61,6 +61,7 @@ cd "$TEST_DIR"
 nextflow run "$ROOT/tests/atac21_integration_test.nf" \
     --bed "$TEST_DIR/consensus_peaks.bed" \
     --gtf "$TEST_DIR/test.gtf.gz" \
+    --outdir "$TEST_DIR/results" \
     -work-dir "$TEST_DIR/work"
 
 python3 - "$TEST_DIR" <<'PY'

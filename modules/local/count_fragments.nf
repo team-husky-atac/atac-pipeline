@@ -1,4 +1,5 @@
 process COUNT_FRAGMENTS {
+    publishDir "${params.outdir}/counts", mode: 'copy'
 
     tag "fragment_quantification"
 
