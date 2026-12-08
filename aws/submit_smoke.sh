@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the released pipeline on the smoke set as an AWS Batch job (ATAC-17)
 # Needs AWS credentials for the project account
-# Usage: aws/submit_smoke.sh [job-definition] (default: atac-pipeline:4)
+# Usage: aws/submit_smoke.sh [job-definition] (default: atac-pipeline = latest active revision)
 set -euo pipefail
 
 BUCKET="s3://atac-platform-husky"
