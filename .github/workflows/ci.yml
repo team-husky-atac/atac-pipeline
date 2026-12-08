@@ -28,7 +28,7 @@ jobs:
             -v "$PWD/tests/data:/data/smoke" \
             -v "$PWD/results:/out" \
             atac-pipeline:ci \
-            nextflow run /pipeline/main.nf --samplesheet /data/smoke/samplesheet.csv -- outdir /out -work-dir /tmp/work
+            nextflow run /pipeline/main.nf --samplesheet /data/smoke/samplesheet.csv --outdir /out -work-dir /tmp/work
 
       # 5. check that results exist
       - run: ls results/samplesheet/samplesheet.csv results/qc_raw/
