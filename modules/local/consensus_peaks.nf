@@ -1,4 +1,5 @@
 process CONSENSUS_PEAKS {
+    publishDir "${params.outdir}/consensus", mode: 'copy'
 
     tag "consensus_peaks"
 

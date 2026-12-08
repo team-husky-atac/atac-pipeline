@@ -1,4 +1,5 @@
 process DIFFERENTIAL_ACCESSIBILITY {
+    publishDir "${params.outdir}/differential", mode: 'copy'
 
     tag "E2_vs_vehicle"
 

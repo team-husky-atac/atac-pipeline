@@ -23,12 +23,14 @@ nextflow run "$ROOT/tests/atac23_integration_test.nf" \
     --differential "$TEST_DIR/differential_accessibility.tsv" \
     --reference "$TEST_DIR/reference.fa.gz" \
     --motifs "$TEST_DIR/motifs.meme" \
+    --outdir "$TEST_DIR/results" \
     -work-dir "$TEST_DIR/work"
 
 nextflow run "$ROOT/tests/atac23_integration_test.nf" \
     --differential "$TEST_DIR/insufficient_regions.tsv" \
     --reference "$TEST_DIR/reference.fa.gz" \
     --motifs "$TEST_DIR/motifs.meme" \
+    --outdir "$TEST_DIR/skip-results" \
     -work-dir "$TEST_DIR/skip-work"
 
 python3 - "$TEST_DIR" "$ROOT" <<'PY'

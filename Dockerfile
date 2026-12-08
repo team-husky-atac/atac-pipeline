@@ -16,3 +16,5 @@ COPY --chown=$MAMBA_USER:$MAMBA_USER main.nf nextflow.config /pipeline/
 COPY --chown=$MAMBA_USER:$MAMBA_USER conf/ /pipeline/conf/
 COPY --chown=$MAMBA_USER:$MAMBA_USER modules/ /pipeline/modules/
 COPY --chown=$MAMBA_USER:$MAMBA_USER bin/ /pipeline/bin/
+
+COPY --chown=$MAMBA_USER:$MAMBA_USER subworkflows/ /pipeline/subworkflows/

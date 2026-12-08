@@ -25,6 +25,7 @@ nextflow run "$ROOT/tests/atac22_integration_test.nf" \
     --counts "$TEST_DIR/peak_counts.tsv" \
     --samplesheet "$TEST_DIR/samplesheet.csv" \
     --annotations "$TEST_DIR/peak_annotations.tsv" \
+    --outdir "$TEST_DIR/results" \
     -work-dir "$TEST_DIR/work"
 
 python3 - "$TEST_DIR" <<'PY'

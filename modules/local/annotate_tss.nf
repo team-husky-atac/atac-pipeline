@@ -1,4 +1,5 @@
 process ANNOTATE_TSS {
+    publishDir "${params.outdir}/annotation", mode: 'copy'
 
     tag "nearest_tss_annotation"
 
