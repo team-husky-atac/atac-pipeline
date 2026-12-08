@@ -19,7 +19,7 @@ jobs:
       - run: docker build -t atac-pipeline:ci .
       
       # 3. run the version-check script against the newly built image
-      - run: tests/scripts/check_dockerfile.sh atac-pipeline:ci
+      - run: bash tests/scripts/check_image_versions.sh atac-pipeline:ci
 
       # 4. run the pipeline on tests/data, output into results/
       - run: |
