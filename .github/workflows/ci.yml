@@ -5,6 +5,34 @@ on:
   pull_request:
 
 jobs:
+  image-smoke-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+      
+    steps:
+      # 1. Check out the repo
+      - uses: actions/checkout@v7
+
+      # 2. build the image
+      - run: docker build -t atac-pipeline:ci .
+      
+      # 3. run the version-check script against the newly built image
+      - run: tests/scripts/check_dockerfile.sh atac-pipeline:ci
+
+      # 4. run the pipeline on tests/data, output into results/
+      - run: |
+          mkdir -p results && chmod 777 results
+          docker run --rm \
+            -v "$PWD/tests/data:/data/smoke" \
+            -v "$PWD/results:out" \
+            atac-pipeline:ci \
+            nextflow run /pipeline/main.nf --samplesheet /data/smoke/samplesheet.csv -- outdir /out -work-dir /tmp/work
+
+      # 5. check that results exist
+      - run: ls results/samplesheet/samplesheet.csv results/qc_raw/
+
   smoke-test:
     runs-on: ubuntu-latest
     defaults:
