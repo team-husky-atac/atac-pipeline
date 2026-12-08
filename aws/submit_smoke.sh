@@ -5,7 +5,7 @@
 set -euo pipefail
 
 BUCKET="s3://atac-platform-husky"
-JOB_DEF="${1:-atac-pipeline:4}"
+JOB_DEF="${1:-atac-pipeline}"
 RUN_ID="smoke-$(date +%Y%m%d-%H%M%S)"
 
 # Upload the smoke set (safe to rerun: copes only missing or changed files)
