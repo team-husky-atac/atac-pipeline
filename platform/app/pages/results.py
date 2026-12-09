@@ -7,6 +7,7 @@ run_metrics / results tables in the schema).
 
 import dash
 from dash import dcc, html, Input, Output, dash_table, callback
+import boto3
 import db
 
 dash.register_page(__name__, path="/results", name="Results")
@@ -56,8 +57,23 @@ layout = html.Div(
 )
 
 
+def sync_batch_statuses():
+    active = db.list_active_batch_jobs()
+    if not active:
+        return
+    client = boto3.client("batch")
+    job_ids = [r["batch_job_id"] for r in active]
+    response = client.describe_jobs(jobs=job_ids)
+    status_by_id = {j["jobId"]: j["status"] for j in response["jobs"]}
+    for r in active:
+        new_status = status_by_id.get(r["batch_job_id"])
+        if new_status:
+            db.update_run_status(r["run_id"], new_status)
+
+
 @callback(Output("runs-table", "data"), Input("refresh-interval", "n_intervals"))
 def refresh_runs(_):
+    sync_batch_statuses()
     return run_rows()
 
 
