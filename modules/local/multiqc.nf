@@ -1,7 +1,7 @@
 process MULTIQC {
     tag "All Samples"
 
-    publishDir "${params.outdir}", mode: 'copy'
+    publishDir "${params.outdir}/multiqc", mode: 'copy'
     
     input:
     path qc_files
