@@ -28,6 +28,18 @@ workflow {
     if (!params.gtf) error "Missing --gtf"
     if (!params.motifs) error "Missing --motifs"
 
+    // Validate the configurable consensus support threshold
+    def min_samples_text = params.min_samples.toString()
+
+    if (!(min_samples_text ==~ /[1-9][0-9]*/)) {
+        error "Invalid --min_samples: expected a positive integer"
+    }
+
+    def min_samples = min_samples_text.toInteger()
+
+    log.info "Consensus minimum sample support: ${min_samples}"
+
+
     def base_dir = params.base_path ? file(params.base_path) : file(params.samplesheet).parent
 
     // 1. validate samplesheet, build reads channel
@@ -95,7 +107,7 @@ workflow {
                      storeDir: "${params.outdir}/qc")
 
     // 5. Downstream analysis
-    // Version 1.0: fixed minimum sample support of 2
+    // Version 1.1: configurable minimum sample support
     DOWNSTREAM_ANALYSIS(
         MACS3_CALLPEAK.out.peaks,
         ALIGN_AND_CLEAN.out.bam,
@@ -103,7 +115,7 @@ workflow {
         file(params.gtf, checkIfExists: true),
         file(params.fasta, checkIfExists: true),
         file(params.motifs, checkIfExists: true),
-        2
+        min_samples
     )
 
     // 6. Reporting (MultiQC)
