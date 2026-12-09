@@ -7,6 +7,7 @@
 // Includes: one line per module
 include { CHECK_SAMPLESHEET } from './modules/local/check_samplesheet'
 include { FASTQC_RAW } from './modules/local/fastqc_raw'
+include { MULTIQC } from './modules/local/multiqc'
 
 
 // Workflow
@@ -38,4 +39,5 @@ workflow {
     // 5. Analysis
 
     // 6. Reporting (MultiQC)
+    MULTIQC( FASTQC_RAW.out.zip.collect() )
 }
