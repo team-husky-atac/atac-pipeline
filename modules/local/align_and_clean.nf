@@ -1,6 +1,7 @@
 process ALIGN_AND_CLEAN {
     tag "${meta.id}"
     cpus 4
+    publishDir "${params.outdir}", mode: 'copy'
 
     input:
     tuple val(meta), path(reads)

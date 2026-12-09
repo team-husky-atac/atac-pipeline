@@ -1,5 +1,6 @@
 process FASTQC_RAW {
     tag "${meta.id}"
+    publishDir "${params.outdir}", mode: 'copy'
 
     input:
     tuple val(meta), path(reads)
