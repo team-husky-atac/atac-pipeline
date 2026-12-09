@@ -120,17 +120,15 @@ def submit_run(n_clicks, version_id, submitted_by, s3_in, s3_out, setting_values
         setting_overrides=overrides,
     )
 
-    # Stubbed until AWS Batch credentials are sorted for the team (see batch_submit.py).
-    # Swap for batch_submit.submit_run(...) once `aws sts get-caller-identity` works.
     run_detail = db.get_run(run_id)
     job_definition_arn = run_detail["run"]["job_definition_arn"]
-    fake_job_id = batch_submit.submit_run_stub(
+    job_id = batch_submit.submit_run(
         run_id=run_id,
         job_definition_arn=job_definition_arn,
         s3_input_path=s3_in,
         s3_output_path=s3_out,
         settings=overrides,
     )
-    db.set_run_batch_job(run_id, fake_job_id, status="RUNNING")
+    db.set_run_batch_job(run_id, job_id, status="RUNNING")
 
-    return html.Span(f"Run #{run_id} submitted (job {fake_job_id[:8]}...).", style={"color": "green"})
+    return html.Span(f"Run #{run_id} submitted (job {job_id[:8]}...).", style={"color": "green"})

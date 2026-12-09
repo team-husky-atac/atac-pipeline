@@ -1,13 +1,12 @@
 """
 AWS Batch submission for a run (ATAC-56, step 2).
 
-STATUS (Dec 8): Meghana has no local AWS credentials configured
-(`aws sts get-caller-identity` -> NoCredentials), same bucket as Jeremy's
-access issue flagged in the professor's Sprint 2 email. Real submission
-via boto3 is implemented below behind submit_run(), but until credentials
-are sorted for someone on the team, the form calls submit_run_stub()
-instead so the Dec 11 demo (form -> DB row -> results page) still works
-end-to-end. Swap the call in new_run_form.py once AWS access is confirmed.
+STATUS (Dec 9): AWS credentials confirmed (atac-meghana), Batch queue
+and job definition (atac-pipeline:5) verified working. submit_run() now
+submits real jobs via boto3, using the parameters= argument so the
+Ref::samplesheet/outdir/workdir placeholders in the job definition's
+command actually get filled in (environment variables do not reach
+those). The form calls submit_run() directly now.
 """
 
 import uuid
@@ -29,26 +28,15 @@ def submit_run_stub(run_id, job_definition_arn, s3_input_path, s3_output_path, s
 
 
 def submit_run(run_id, job_definition_arn, s3_input_path, s3_output_path, settings):
-    """
-    Real AWS Batch submission. Requires working AWS credentials
-    (aws sts get-caller-identity must succeed) and a valid job_definition_arn
-    for the run's pipeline version. Not yet exercised against the real
-    Batch queue -- test this as soon as someone on the team has working
-    AWS access.
-    """
     client = boto3.client("batch")
-
-    env_overrides = [{"name": k.upper(), "value": str(v)} for k, v in settings.items()]
-    env_overrides += [
-        {"name": "S3_INPUT_PATH", "value": s3_input_path},
-        {"name": "S3_OUTPUT_PATH", "value": s3_output_path},
-        {"name": "RUN_ID", "value": str(run_id)},
-    ]
-
     response = client.submit_job(
         jobName=f"atac-run-{run_id}",
         jobQueue=JOB_QUEUE,
         jobDefinition=job_definition_arn,
-        containerOverrides={"environment": env_overrides},
+        parameters={
+            "samplesheet": s3_input_path,
+            "outdir": s3_output_path,
+            "workdir": "/tmp/work",
+        },
     )
     return response["jobId"]
