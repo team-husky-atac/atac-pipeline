@@ -25,10 +25,10 @@ jobs:
       - run: |
           mkdir -p results && chmod 777 results
           docker run --rm \
-            -v "$PWD/tests/data:/data/smoke" \
+            -v "$PWD/tests:/pipeline/tests" \
             -v "$PWD/results:/out" \
             atac-pipeline:ci \
-            nextflow run /pipeline/main.nf --samplesheet /data/smoke/samplesheet.csv --outdir /out -work-dir /tmp/work
+            nextflow run /pipeline/main.nf -profile test --outdir /out -work-dir /tmp/work
 
       # 5. check that results exist
       - run: ls results/samplesheet/samplesheet.csv results/qc_raw/
