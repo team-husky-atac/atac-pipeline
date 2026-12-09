@@ -10,6 +10,7 @@ include { FASTQC_RAW }        from './modules/local/fastqc_raw'
 include { BOWTIE2_BUILD }     from './modules/local/bowtie2_build'
 include { ALIGN_AND_CLEAN }   from './modules/local/align_and_clean'
 include { MACS3_CALLPEAK }    from './modules/local/macs3_callpeak'
+include { MULTIQC } from './modules/local/multiqc'
 
 
 // Workflow
@@ -57,4 +58,5 @@ workflow {
     // 5. Analysis
 
     // 6. Reporting (MultiQC)
+    MULTIQC( FASTQC_RAW.out.zip.collect() )
 }
