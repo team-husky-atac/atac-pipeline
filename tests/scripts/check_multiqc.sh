@@ -18,16 +18,23 @@ for f in "$REPORT" "$FASTQC_TABLE"; do
     fi
 done
 
-# Check that every sample in the samplesheet appears in the FastQC table
+# Check that both reads of every sample appear in the FastQC table.
+# Expected names come from the fastq_1/fastq_2 columns (e.g. e2_r1_1, e2_r1_2),
+# which is how MultiQC names its rows, so this works for any file naming.
 if [[ -f "$FASTQC_TABLE" ]]; then
-    while read -r id; do
-        if grep -q "$id" "$FASTQC_TABLE"; then
-            echo "OK    $id"
-        else
-            echo "FAIL $id not in MultiQC report"
-            failed=1
-        fi
-    done < <(tail -n +2 "$SHEET" | cut -d, -f1)
+    names=$(cut -f1 "$FASTQC_TABLE")          # the table's sample-name column
+
+    while IFS=, read -r fq1 fq2; do
+        for fq in "$fq1" "$fq2"; do
+            expected=$(basename "$fq" .fastq.gz)
+            if grep -qx "$expected" <<< "$names"; then
+                echo "OK   $expected"
+            else
+                echo "FAIL $expected not in MultiQC report"
+                failed=1
+            fi
+        done
+    done < <(tail -n +2 "$SHEET" | cut -d, -f3,4)
 fi
 
 exit "$failed"
