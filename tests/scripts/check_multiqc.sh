@@ -21,7 +21,7 @@ done
 # Check that every sample in the samplesheet appears in the FastQC table
 if [[ -f "$FASTQC_TABLE" ]]; then
     while read -r id; do
-        if grep -q "$id" "FASTQC_TABLE"; then
+        if grep -q "$id" "$FASTQC_TABLE"; then
             echo "OK    $id"
         else
             echo "FAIL $id not in MultiQC report"
