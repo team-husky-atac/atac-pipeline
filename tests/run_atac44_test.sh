@@ -32,7 +32,7 @@ run_smoke() {
 
     nextflow \
         -log "$run_dir/nextflow.log" \
-        run main.nf \
+        run "$ROOT_DIR/main.nf" \
         -profile test \
         --outdir "$run_dir/results" \
         -work-dir "$run_dir/work" \
@@ -47,6 +47,10 @@ run_smoke() {
 
     cat "$run_dir/results/consensus/consensus_summary.tsv"
 }
+
+# Keep Nextflow launch metadata in a writable output directory.
+mkdir -p "$OUTPUT_ROOT/launch"
+cd "$OUTPUT_ROOT/launch"
 
 echo "===== ATAC-44 dual-threshold regression ====="
 echo "Output directory: $OUTPUT_ROOT"
@@ -109,7 +113,7 @@ fi
 
 echo "===== Running regression validator ====="
 
-python tests/validate_consensus_thresholds.py \
+python "$ROOT_DIR/tests/validate_consensus_thresholds.py" \
     "${validator_args[@]}" \
     2>&1 | tee "$OUTPUT_ROOT/regression_validation.log"
 
