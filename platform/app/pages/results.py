@@ -61,9 +61,13 @@ def sync_batch_statuses():
     active = db.list_active_batch_jobs()
     if not active:
         return
-    client = boto3.client("batch")
-    job_ids = [r["batch_job_id"] for r in active]
-    response = client.describe_jobs(jobs=job_ids)
+    try:
+        client = boto3.client("batch", region_name="us-east-2")
+        job_ids = [r["batch_job_id"] for r in active]
+        response = client.describe_jobs(jobs=job_ids)
+    except Exception as e:
+        print(f"Skipping Batch status sync: {e}")
+        return
     status_by_id = {j["jobId"]: j["status"] for j in response["jobs"]}
     for r in active:
         new_status = status_by_id.get(r["batch_job_id"])
