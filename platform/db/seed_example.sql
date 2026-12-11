@@ -9,8 +9,11 @@ INSERT INTO pipelines (pipeline_id, name, description) VALUES
   (1, 'atac-seq', 'Bulk ATAC-seq: which regions open or close 30 min after estradiol in MCF-7'),
   (2, 'variant-call', 'Germline variant calling, joint genotyping across a cohort');
 
+-- Tags carry a leading v, and the image uri keeps the account id out of the
+-- repo. The example is the released version, v1.1.2, against the job
+-- definition revision it actually runs on.
 INSERT INTO versions (version_id, pipeline_id, tag, image_uri, job_definition_arn, released_at) VALUES
-  (1, 1, 'v1.1.0', 'ECR_REPO/atac-pipeline:1.1.0', 'JOB_DEFINITION_ARN_PLACEHOLDER', '2026-12-09 15:00:00');
+  (1, 1, 'v1.1.2', '<ECR_ACCOUNT>.dkr.ecr.us-east-2.amazonaws.com/atac-pipeline:v1.1.2', 'atac-pipeline:10', '2026-12-09 15:00:00');
 
 INSERT INTO version_settings (setting_id, version_id, name, default_value, allowed_values) VALUES
   (1, 1, 'macs_gsize',  'hs',              NULL),
