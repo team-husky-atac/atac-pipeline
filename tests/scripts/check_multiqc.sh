@@ -37,4 +37,29 @@ if [[ -f "$FASTQC_TABLE" ]]; then
     done < <(tail -n +2 "$SHEET" | cut -d, -f3,4)
 fi
 
+# Check that every expected tool's output was parsed by MultiQC
+SOURCES="$RESULTS/multiqc/multiqc_data/multiqc_sources.txt"
+EXPECTED_TOOLS=(
+    "Bowtie 2 / HiSAT2"
+    "deepTools"
+    "fastp"
+    "FastQC"
+    "featureCounts"
+)
+
+if [[ ! -f "$SOURCES" ]]; then
+    echo "FAIL missing: $SOURCES"
+    failed=1
+else
+    tools=$(cut -f1 "$SOURCES")
+    for tool in "${EXPECTED_TOOLS[@]}"; do
+        if grep -qxF "$tool" <<< "$tools"; then
+            echo "OK   tool: $tool"
+        else
+            echo "FAIL tool missing from MultiQC: $tool"
+            failed=1
+        fi
+    done
+fi
+
 exit "$failed"
