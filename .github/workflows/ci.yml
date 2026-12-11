@@ -35,7 +35,7 @@ jobs:
 
       # 6. check the MultiQC report and the QC summary table
       - run: bash tests/scripts/check_multiqc.sh
-      - run: bash tests/scripts/check_qc_summary.s
+      - run: bash tests/scripts/check_qc_summary.sh
 
   smoke-test:
     runs-on: ubuntu-latest
@@ -68,4 +68,4 @@ jobs:
 
       # 6. check the MultiQC report and the QC summary table
       - run: bash tests/scripts/check_multiqc.sh
-      - run: bash tests/scripts/check_qc_summary.s
+      - run: bash tests/scripts/check_qc_summary.sh
