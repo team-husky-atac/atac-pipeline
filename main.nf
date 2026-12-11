@@ -13,6 +13,7 @@ include { MACS3_CALLPEAK }    from './modules/local/macs3_callpeak'
 
 
 include { MULTIQC } from './modules/local/multiqc'
+include { QC_SUMMARY } from './modules/local/qc_summary'
 include { DOWNSTREAM_ANALYSIS } from './subworkflows/local/downstream_analysis'
 
 include { FRAGMENT_LENGTH; PLOT_FRAGMENT_LENGTHS } from './modules/local/fragment_length'
@@ -120,4 +121,11 @@ workflow {
 
     // 6. Reporting (MultiQC)
     MULTIQC( FASTQC_RAW.out.zip.collect() )
+
+    QC_SUMMARY(
+        ALIGN_AND_CLEAN.out.qc.collect(),
+        MACS3_CALLPEAK.out.frip.collect(),
+        FRAGMENT_LENGTH.out.summary.collect(),
+        TSS_PROFILE.out.enrichment
+    )
 }
