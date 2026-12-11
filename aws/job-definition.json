@@ -64,6 +64,20 @@
       "Ref::samplesheet",
       "--outdir",
       "Ref::outdir",
+      "--fasta",
+      "Ref::fasta",
+      "--gtf",
+      "Ref::gtf",
+      "--motifs",
+      "Ref::motifs",
+      "--min_samples",
+      "Ref::min_samples",
+      "--bt2_prefix",
+      "Ref::bt2_prefix",
+      "--macs_gsize",
+      "Ref::macs_gsize",
+      "--bt2_index",
+      "Ref::bt2_index",
       "-work-dir",
       "Ref::workdir"
     ]
@@ -71,6 +85,13 @@
   "parameters": {
     "samplesheet": "s3://atac-platform-husky/smoke/samplesheet.csv",
     "outdir": "s3://atac-platform-husky/runs/default/results",
-    "workdir": "/tmp/work"
+    "fasta": "s3://atac-platform-husky/smoke/ref/region.fa.gz",
+    "gtf": "s3://atac-platform-husky/smoke/ref/region.gtf.gz",
+    "motifs": "s3://atac-platform-husky/smoke/ref/motifs.meme",
+    "min_samples": "2",
+    "workdir": "/tmp/work",
+    "bt2_prefix": "region",
+    "macs_gsize": "12000000",
+    "bt2_index": ""
   }
 }
