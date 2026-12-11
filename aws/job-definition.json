@@ -64,6 +64,14 @@
       "Ref::samplesheet",
       "--outdir",
       "Ref::outdir",
+      "--fasta",
+      "Ref::fasta",
+      "--gtf",
+      "Ref::gtf",
+      "--motifs",
+      "Ref::motifs",
+      "--min_samples",
+      "Ref::min_samples",
       "-work-dir",
       "Ref::workdir"
     ]
@@ -71,6 +79,10 @@
   "parameters": {
     "samplesheet": "s3://atac-platform-husky/smoke/samplesheet.csv",
     "outdir": "s3://atac-platform-husky/runs/default/results",
+    "fasta": "s3://atac-platform-husky/smoke/ref/region.fa.gz",
+    "gtf": "s3://atac-platform-husky/smoke/ref/region.gtf.gz",
+    "motifs": "s3://atac-platform-husky/smoke/ref/motifs.meme",
+    "min_samples": "2",
     "workdir": "/tmp/work"
   }
 }
