@@ -120,7 +120,12 @@ workflow {
     )
 
     // 6. Reporting (MultiQC)
-    MULTIQC( FASTQC_RAW.out.zip.collect() )
+    MULTIQC( FASTQC_RAW.out.zip
+        .mix(ALIGN_AND_CLEAN.out.fastp_json)
+        .mix(ALIGN_AND_CLEAN.out.bowtie2_log)
+        .mix(DOWNSTREAM_ANALYSIS.out.count_summary)
+        .mix(TSS_PROFILE.out.raw_profile)
+        .collect())
 
     QC_SUMMARY(
         ALIGN_AND_CLEAN.out.qc.collect(),
