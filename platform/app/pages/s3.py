@@ -118,7 +118,8 @@ def listing(prefix):
             html.Td(obj["Key"][len(prefix):]),
             html.Td("file"),
             html.Td(human_size(obj["Size"]), style={"textAlign": "right"}),
-            html.Td(html.A("download", href=presigned_url(obj["Key"]), target="_blank")),
+            html.Td(html.A("download", href=presigned_url(obj["Key"]), target="_blank"),
+                    style={"paddingLeft": "1.5rem"}),
         ]))
 
     if not rows:
