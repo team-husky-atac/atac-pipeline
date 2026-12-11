@@ -11,6 +11,7 @@ process ALIGN_AND_CLEAN {
     output:
     tuple val(meta), path("filtered/${meta.id}.filtered.bam"), path("filtered/${meta.id}.filtered.bam.bai"), emit: bam
     path "align/${meta.id}.qc.tsv", emit: qc
+    path "align/${meta.id}.bowtie2.log", emit: bowtie2_log
     path "trim/${meta.id}.fastp.json", emit: fastp_json
     path "trim/${meta.id}.fastp.html", emit: fastp_html
 
