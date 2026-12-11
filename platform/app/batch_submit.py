@@ -28,15 +28,17 @@ def submit_run_stub(run_id, job_definition_arn, s3_input_path, s3_output_path, s
 
 
 def submit_run(run_id, job_definition_arn, s3_input_path, s3_output_path, settings):
-    client = boto3.client("batch")
+    client = boto3.client("batch", region_name="us-east-2")
+    parameters = {
+        "samplesheet": s3_input_path,
+        "outdir": s3_output_path,
+        "workdir": "/tmp/work",
+    }
+    parameters.update({k: str(v) for k, v in (settings or {}).items()})
     response = client.submit_job(
         jobName=f"atac-run-{run_id}",
         jobQueue=JOB_QUEUE,
         jobDefinition=job_definition_arn,
-        parameters={
-            "samplesheet": s3_input_path,
-            "outdir": s3_output_path,
-            "workdir": "/tmp/work",
-        },
+        parameters=parameters,
     )
     return response["jobId"]
