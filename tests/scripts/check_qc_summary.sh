@@ -32,7 +32,7 @@ fi
 # 3. Every sample in the samplesheet must have a row
 table_ids=$(tail -n +2 "$TABLE" | cut -f1)
 while read -r id; do
-    if grep -qx "$id" <<< "$table_ids"; then
+    if grep -qxF "$id" <<< "$table_ids"; then
         echo "OK   $id"
     else
         echo "FAIL $id has no row in qc_summary.tsv"

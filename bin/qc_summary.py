@@ -15,6 +15,7 @@ parser.add_argument("--out",  required=True, help="output table path")
 args = parser.parse_args()
 
 # required columns
+# Must match EXPECTED_HEADER in tests/scripts/check_qc_summary.sh
 COLUMNS = [
     "sample_id", "total_reads", "mapped_reads", "alignment_rate_pct",
     "duplicate_reads", "duplicate_pct", "chrm_reads", "chrm_pct",
