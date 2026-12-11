@@ -76,6 +76,8 @@
       "Ref::bt2_prefix",
       "--macs_gsize",
       "Ref::macs_gsize",
+      "--bt2_index",
+      "Ref::bt2_index",
       "-work-dir",
       "Ref::workdir"
     ]
@@ -89,6 +91,7 @@
     "min_samples": "2",
     "workdir": "/tmp/work",
     "bt2_prefix": "region",
-    "macs_gsize": "12000000"
+    "macs_gsize": "12000000",
+    "bt2_index": ""
   }
 }
