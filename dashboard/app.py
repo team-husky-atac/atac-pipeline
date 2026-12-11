@@ -20,14 +20,14 @@ PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8050
 NAMED_GENES = ["GREB1", "TFF1", "PGR", "NRIP1", "XBP1", "MYC", "CA12", "IGFBP4", "PDZK1", "SIAH2", "RET", "GAPDH"]
 WINDOW_BP = 50000   # "within 50 kb"
 
-# QC table: metric name in run_metrics (as pipeline writes it) --> column header on page; order = order on page
+# QC table: metric name in run_metrics (atac_sample_qc names, ATAC-48) --> column header on page; order = order on page
 QC_COLUMNS = {
     "total_reads": "reads in",
     "alignment_rate_pct": "% aligned",
-    "chrM_pct": "% chrM",
+    "chrm_pct": "% chrM",
     "duplicate_pct": "% duplicates",
     "fragment_pairs_kept": "pairs kept",
-    "median_length": "median fragment (bp)",
+    "median_fragment_length": "median fragment (bp)",
     "n_peaks": "peaks called",
     "frip": "FRiP",
     "tss_enrichment": "TSS enrichment",

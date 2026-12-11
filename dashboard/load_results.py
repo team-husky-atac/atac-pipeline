@@ -21,11 +21,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = os.path.join(HERE, "..", "db", "schema.sql")
 RESULTS_TABLES = os.path.join(HERE, "..", "db", "results_tables.sql")
 
-# per-sample QC numbers kept in run_metrics; names stay as pipeline writes them
+# per-sample QC numbers kept in run_metrics; read by pipeline's file names, stored by atac_sample_qc names (RENAME)
 ALIGN_METRICS = ["total_reads", "mapped_reads", "alignment_rate_pct", "duplicate_reads", "duplicate_pct",
                  "chrM_reads", "chrM_pct", "reads_kept", "fragment_pairs_kept"]
 PEAK_METRICS = ["n_peaks", "total_fragments", "fragments_in_peaks", "frip"]
 FRAGMENT_METRICS = ["mean_length", "median_length", "percent_below_100bp"]
+# file name --> name in atac_sample_qc (ATAC-48 schema, ATAC-52 qc_summary.tsv); same names everywhere --> page moves to #34 tables unchanged
+RENAME = {"chrM_reads": "chrm_reads", "chrM_pct": "chrm_pct",
+          "mean_length": "mean_fragment_length", "median_length": "median_fragment_length"}
 
 # result files worth linking from run page; relative path --> result_type
 RESULT_FILES = {
@@ -157,7 +160,7 @@ def sample_metrics(con, run_id, folder, ids):
                 continue
             for m in metrics:
                 if m in rec and num(rec[m]) is not None:
-                    rows.append((run_id, sid, m, num(rec[m])))
+                    rows.append((run_id, sid, RENAME.get(m, m), num(rec[m])))
     con.executemany("INSERT INTO run_metrics (run_id, sample_id, metric_name, metric_value) VALUES (?, ?, ?, ?)", rows)
     return len(rows)
 
