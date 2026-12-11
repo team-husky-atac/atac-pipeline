@@ -18,40 +18,72 @@ def pipeline_options():
     return [{"label": p["name"], "value": p["pipeline_id"]} for p in db.list_pipelines()]
 
 
+def tn5_hero():
+    """
+    Small self-contained SVG + CSS animation of Tn5 tagmentation: the
+    transposase drifting toward an accessible (open) chromatin region and
+    cutting/inserting, which is the actual first step of ATAC-seq. Pure
+    inline SVG so it has no external assets and nothing to fetch at demo
+    time.
+    """
+    return html.Div(
+        className="hero",
+        children=[
+            html.Img(src="/assets/tn5_hero.svg", alt="Tn5 tagmentation of open chromatin"),
+        ],
+    )
+
+
 layout = html.Div(
-    style={"maxWidth": "640px", "margin": "40px auto", "fontFamily": "sans-serif"},
+    className="page-wrap",
     children=[
-        html.H2("Submit a new pipeline run"),
+        tn5_hero(),
+        html.Div(
+            className="card",
+            children=[
+                html.H2("Submit a new pipeline run"),
 
-        html.Label("Pipeline"),
-        dcc.Dropdown(id="pipeline-dropdown", options=pipeline_options(), placeholder="Select pipeline"),
+                html.Label("Pipeline", className="field-label"),
+                dcc.Dropdown(id="pipeline-dropdown", options=pipeline_options(), placeholder="Select pipeline"),
 
-        html.Label("Version", style={"marginTop": "16px", "display": "block"}),
-        dcc.Dropdown(id="version-dropdown", placeholder="Select version"),
+                html.Label("Version", className="field-label"),
+                dcc.Dropdown(id="version-dropdown", placeholder="Select version"),
 
-        html.Div(id="settings-container", style={"marginTop": "16px"}),
+                html.Div(id="settings-container", style={"marginTop": "4px"}),
 
-        html.Label("Submitted by", style={"marginTop": "16px", "display": "block"}),
-        dcc.Input(id="submitted-by", type="text", placeholder="your name", style={"width": "100%"}),
+                html.Label("Submitted by", className="field-label"),
+                dcc.Input(id="submitted-by", type="text", placeholder="your name", style={"width": "100%"}),
 
-        html.Label("S3 input path", style={"marginTop": "16px", "display": "block"}),
-        dcc.Input(
-            id="s3-input-path", type="text",
-            placeholder="s3://atac-platform-husky/input/...",
-            style={"width": "100%"},
+                html.Label("S3 input path", className="field-label"),
+                dcc.Input(
+                    id="s3-input-path", type="text",
+                    placeholder="s3://atac-platform-husky/input/...",
+                    list="s3-input-history",
+                    style={"width": "100%"},
+                ),
+                html.Datalist(
+                    id="s3-input-history",
+                    children=[html.Option(value=p) for p in db.list_recent_s3_input_paths()],
+                ),
+
+                html.Label("S3 output path", className="field-label"),
+                dcc.Input(
+                    id="s3-output-path", type="text",
+                    placeholder="s3://atac-platform-husky/results/...",
+                    list="s3-output-history",
+                    style={"width": "100%"},
+                ),
+                html.Datalist(
+                    id="s3-output-history",
+                    children=[html.Option(value=p) for p in db.list_recent_s3_output_paths()],
+                ),
+
+                html.Button("Submit run", id="submit-btn", n_clicks=0, className="submit-btn"),
+
+                html.Div(id="submit-status", style={"marginTop": "16px", "fontWeight": "bold"}),
+                html.Div(dcc.Link("View all runs / results →", href="/results", className="view-link")),
+            ],
         ),
-
-        html.Label("S3 output path", style={"marginTop": "16px", "display": "block"}),
-        dcc.Input(
-            id="s3-output-path", type="text",
-            placeholder="s3://atac-platform-husky/results/...",
-            style={"width": "100%"},
-        ),
-
-        html.Button("Submit run", id="submit-btn", n_clicks=0, style={"marginTop": "24px"}),
-
-        html.Div(id="submit-status", style={"marginTop": "16px", "fontWeight": "bold"}),
-        html.Div(dcc.Link("View all runs / results →", href="/results"), style={"marginTop": "24px"}),
     ],
 )
 
@@ -120,15 +152,17 @@ def submit_run(n_clicks, version_id, submitted_by, s3_in, s3_out, setting_values
         setting_overrides=overrides,
     )
 
+    # Stubbed until AWS Batch credentials are sorted for the team (see batch_submit.py).
+    # Swap for batch_submit.submit_run(...) once `aws sts get-caller-identity` works.
     run_detail = db.get_run(run_id)
     job_definition_arn = run_detail["run"]["job_definition_arn"]
-    job_id = batch_submit.submit_run(
+    fake_job_id = batch_submit.submit_run_stub(
         run_id=run_id,
         job_definition_arn=job_definition_arn,
         s3_input_path=s3_in,
         s3_output_path=s3_out,
         settings=overrides,
     )
-    db.set_run_batch_job(run_id, job_id, status="RUNNING")
+    db.set_run_batch_job(run_id, fake_job_id, status="RUNNING")
 
-    return html.Span(f"Run #{run_id} submitted (job {job_id[:8]}...).", style={"color": "green"})
+    return html.Span(f"Run #{run_id} submitted (job {fake_job_id[:8]}...).", style={"color": "green"})

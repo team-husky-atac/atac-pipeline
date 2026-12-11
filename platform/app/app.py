@@ -13,13 +13,16 @@ app.title = "ATAC Platform"
 app.layout = html.Div(
     [
         html.Div(
-            style={
-                "padding": "12px 24px",
-                "background": "#222",
-                "color": "white",
-                "fontFamily": "sans-serif",
-            },
-            children=[html.Strong("ATAC Platform")],
+            className="app-header",
+            children=[
+                html.Span("🧬", style={"fontSize": "1.3rem"}),
+                html.Div(
+                    [
+                        html.Div("ATAC Platform", className="title"),
+                        html.Div("Estradiol / MCF-7 ATAC-seq pipeline runs", className="subtitle"),
+                    ]
+                ),
+            ],
         ),
         page_container,
     ]
