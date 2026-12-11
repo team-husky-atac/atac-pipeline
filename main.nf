@@ -60,7 +60,7 @@ workflow {
     // 3. Alignment + cleanup
     // Index: prebuilt files if given (full data), otherwise built from the FASTA (smoke set)
     def bt2_index
-    if (params.bt2_index) {
+    if (params.bt2_index && params.bt2_index != 'none') {
         bt2_index = channel.fromPath(params.bt2_index, checkIfExists: true).collect()
     } else {
         if (!params.fasta) error "Give --bt2_index (prebuilt index) or --fasta (to build one)"

@@ -92,6 +92,6 @@
     "workdir": "/tmp/work",
     "bt2_prefix": "region",
     "macs_gsize": "12000000",
-    "bt2_index": ""
+    "bt2_index": "none"
   }
 }
