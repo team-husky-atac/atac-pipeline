@@ -32,7 +32,11 @@ app.layout = html.Div(
 
 if __name__ == "__main__":
     # Debug mode serves the Werkzeug debugger, which runs Python for anyone
-    # who can reach the port, and the app listens on every interface. So it
-    # is off unless ATAC_DEBUG=1 asks for it: ATAC_DEBUG=1 python app.py
+    # who can reach the port. So it is off unless ATAC_DEBUG=1 asks for it:
+    # ATAC_DEBUG=1 python app.py
     debug = os.environ.get("ATAC_DEBUG") == "1"
-    app.run(debug=debug, host="0.0.0.0", port=8050)
+    # The app has no login, and the Files page can hand out a download link
+    # for any object in the bucket, so it listens on this machine only.
+    # To reach it from another machine: ATAC_HOST=0.0.0.0 python app.py
+    host = os.environ.get("ATAC_HOST", "127.0.0.1")
+    app.run(debug=debug, host=host, port=8050)
