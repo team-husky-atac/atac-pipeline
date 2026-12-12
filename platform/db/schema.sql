@@ -35,6 +35,10 @@ CREATE TABLE runs (
     batch_job_id  TEXT,
     status        TEXT NOT NULL DEFAULT 'SUBMITTED',
     submitted_at  TEXT NOT NULL DEFAULT (datetime('now')),
+    -- When the Batch job actually began and ended, as opposed to when the
+    -- form submitted it. Both come from describe-jobs, so both stay NULL
+    -- until the loader runs with --batch-job-id.
+    started_at    TEXT,
     finished_at   TEXT
 );
 
