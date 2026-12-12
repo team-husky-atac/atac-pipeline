@@ -15,8 +15,27 @@ import db
 dash.register_page(__name__, path="/results", name="Results")
 
 # genes the research group asks about (request section 5); GAPDH should not respond
-NAMED_GENES = ["GREB1", "TFF1", "PGR", "NRIP1", "XBP1", "MYC", "CA12", "IGFBP4", "PDZK1", "SIAH2", "RET", "GAPDH"]
+# gene --> (chrom, TSS, strand) from GENCODE GTF; TSS 0-based --> compares directly against atac_regions start/end (BED)
+# minus-strand genes start at their end coordinate
+TSS = {
+    "GREB1":  ("chr2",   11482340, "+"),
+    "TFF1":   ("chr21",  42366540, "-"),
+    "PGR":    ("chr11", 101129816, "-"),
+    "NRIP1":  ("chr21",  15065935, "-"),
+    "XBP1":   ("chr22",  28800596, "-"),
+    "MYC":    ("chr8",  127735433, "+"),
+    "CA12":   ("chr15",  63382251, "-"),
+    "IGFBP4": ("chr17",  40442912, "+"),
+    "PDZK1":  ("chr1",  145721614, "-"),
+    "SIAH2":  ("chr3",  150763495, "-"),
+    "RET":    ("chr10",  43077025, "+"),
+    "GAPDH":  ("chr12",   6534011, "+"),
+}
+NAMED_GENES = list(TSS)
 WINDOW_BP = 50000   # "within 50 kb"
+
+# runs off the smoke samplesheet --> test data, not findings (same rule as platform/db/build_db.sh)
+TEST_DATA_MARK = "/smoke/"
 
 # QC table: atac_sample_qc column --> header on page; order = order on page
 QC_COLUMNS = {
@@ -80,6 +99,12 @@ def section(title, *children):
 
 # ---------- run history (ATAC-58) ----------
 
+def is_test_data(run_id, input_path):
+    # samplesheet setting if the run has one, else the input path; smoke samplesheet --> test data
+    sheet = query("SELECT value FROM run_settings WHERE run_id = ? AND name = 'samplesheet'", (run_id,))
+    return TEST_DATA_MARK in str(sheet["value"][0] if not sheet.empty else input_path)
+
+
 def run_history():
     # every run with what was run, on what, with which settings, and when; newest first
     runs = query(
@@ -87,13 +112,22 @@ def run_history():
         "       COALESCE((SELECT GROUP_CONCAT(name || '=' || value, ', ') FROM run_settings AS s "
         "                 WHERE s.run_id = r.run_id), '') AS settings, "
         "       r.s3_input_path AS input, r.status, r.submitted_by AS 'submitted by', "
-        "       r.submitted_at AS submitted, r.finished_at AS finished, r.batch_job_id AS 'batch job' "
+        "       r.submitted_at AS submitted, r.started_at AS started, r.finished_at AS finished, "
+        "       r.batch_job_id AS 'batch job', "
+        # samplesheet setting if the run has one, else the input path; smoke samplesheet --> test data
+        "       CASE WHEN COALESCE((SELECT value FROM run_settings AS s "
+        "                           WHERE s.run_id = r.run_id AND s.name = 'samplesheet'), r.s3_input_path) "
+        "                 LIKE ? THEN 'test data' ELSE 'full data' END AS data "
         "FROM runs AS r JOIN versions AS v ON v.version_id = r.version_id "
         "JOIN pipelines AS p ON p.pipeline_id = v.pipeline_id "
-        "ORDER BY r.run_id DESC"
+        # full-data runs first, then test runs; newest first within each
+        "ORDER BY data = 'test data', r.run_id DESC",
+        (f"%{TEST_DATA_MARK}%",),
     )
+    # data label right after run number --> test runs stand out at a glance
+    runs.insert(1, "data", runs.pop("data"))
     # finished runs link to their results; markdown cell --> clickable link
-    runs.insert(1, "results", [f"[view](/results?run={r.run})" if r.status == "SUCCEEDED" else ""
+    runs.insert(2, "results", [f"[view](/results?run={r.run})" if r.status == "SUCCEEDED" else ""
                                for r in runs.itertuples()])
     return runs
 
@@ -118,6 +152,8 @@ def history_layout():
         html.P("Status updates by itself while a run is on AWS Batch. Click a column header to sort; "
                "type in the box under a header to filter (e.g. SUCCEEDED, atac-seq, min_samples=3).",
                style={"color": "#555"}),
+        html.P("Full-data runs are listed first. Runs marked test data used the smoke samplesheet; "
+               "they check that the pipeline works and are not findings.", style={"color": "#555"}),
         dash_table.DataTable(
             id="runs-table",
             columns=columns,
@@ -133,6 +169,9 @@ def history_layout():
             tooltip_duration=None,
             style_header=TABLE_STYLE["style_header"],
             style_table=TABLE_STYLE["style_table"],
+            # test-data rows greyed --> not mixed up with full-data runs
+            style_data_conditional=[{"if": {"filter_query": '{data} = "test data"'},
+                                     "backgroundColor": "#f3f3f3", "color": "#777"}],
         ),
         dcc.Interval(id="refresh-interval", interval=5000, n_intervals=0),
     ])
@@ -192,15 +231,19 @@ def run_info(run_id):
     else:
         setting_text = ", ".join(f"{s.name} = {s.value}" for s in settings.itertuples())
     finished = "-" if pd.isna(r.get("finished_at")) else r["finished_at"]
+    started = "-" if pd.isna(r.get("started_at")) else r["started_at"]
     lines = [
         f"Pipeline: {r.pipeline} {r.version}",
-        f"Status: {r.status}; submitted {r.submitted_at} by {r.submitted_by}, finished {finished}",
+        f"Status: {r.status}; submitted {r.submitted_at} by {r.submitted_by}, started {started}, finished {finished}",
         f"Settings: {setting_text}",
         f"Input: {r.s3_input_path}",
         f"Output: {r.s3_output_path}",
     ]
     if not pd.isna(r.get("batch_job_id")):
         lines.append(f"Batch job: {r.batch_job_id}")
+    if is_test_data(run_id, r.s3_input_path):
+        lines.append("Test data: this run used the smoke samplesheet, so its results check the pipeline "
+                     "and are not findings.")
     if has_table("atac_regions"):
         kept = query("SELECT COUNT(*) AS n FROM atac_regions WHERE run_id = ?", (run_id,))["n"][0]
         if kept:
@@ -293,29 +336,49 @@ def regions_section(df):
     )
 
 
-def gene_section(df):
-    # Q6: does a region open within 50 kb of each named gene? (by each region's nearest TSS)
+def interval_distance(start, end, position):
+    # distance from a BED interval to a 0-based TSS; same rule as bin/annotate_tss.py
+    if position < start:
+        return start - position
+    if position >= end:
+        return position - end + 1
+    return 0
+
+
+def gene_section(df, test_data=False):
+    # Q6: does a region open within 50 kb of each named gene's own TSS?
+    # measured from the gene's TSS, not the region's nearest gene --> a closer lncRNA/antisense TSS can't hide it
     rows = []
-    for gene in NAMED_GENES:
-        near = df[(df["nearest_gene"] == gene) & (df["tss_distance"].abs() <= WINDOW_BP)] if not df.empty else df
+    for gene, (chrom, tss, strand) in TSS.items():
+        near = df[df["chrom"] == chrom].copy() if not df.empty else df
+        if not near.empty:
+            near["distance"] = [interval_distance(s, e, tss) for s, e in zip(near["start"], near["end"])]
+            near = near[near["distance"] <= WINDOW_BP]
         opened = near[near["status"] == "opening"].sort_values("padj") if not near.empty else near
+        row = {"gene": gene, "TSS": f"{chrom}:{tss} ({strand})"}
         if not opened.empty:
             best = opened.iloc[0]
-            rows.append({"gene": gene, "opens within 50 kb?": "yes", "regions that open": len(opened),
-                         "best region": f"{best.region_id} {best.chrom}:{best.start}-{best.end}",
-                         "distance to TSS": int(best.tss_distance), "log2 fold change": sig(best.log2_fold_change),
-                         "padj": sig(best.padj)})
+            row.update({"opens within 50 kb?": "yes", "regions that open": len(opened),
+                        "best region": f"{best.region_id} {best.chrom}:{best.start}-{best.end}",
+                        "distance to TSS": int(best.distance), "log2 fold change": sig(best.log2_fold_change),
+                        "padj": sig(best.padj)})
         else:
-            rows.append({"gene": gene, "opens within 50 kb?": "no", "regions that open": 0,
-                         "best region": (f"{len(near)} tested region(s) within 50 kb, none open" if len(near)
-                                         else "no tested region within 50 kb"),
-                         "distance to TSS": None, "log2 fold change": None, "padj": None})
+            row.update({"opens within 50 kb?": "no", "regions that open": 0,
+                        "best region": (f"{len(near)} tested region(s) within 50 kb, none open" if len(near)
+                                        else "no tested region within 50 kb"),
+                        "distance to TSS": None, "log2 fold change": None, "padj": None})
+        rows.append(row)
     shown = pd.DataFrame(rows)
     shown["distance to TSS"] = shown["distance to TSS"].astype("Int64")   # whole bp, blank when none
     return section(
         "Named genes: does a region open within 50 kb?",
         table("genes-table", shown),
-        note("A region counts for a gene when that gene's TSS is the region's nearest TSS (GENCODE)."),
+        note("Distance is measured from each gene's own TSS (GENCODE; minus-strand genes from their end "
+             "coordinate), with the same rule as bin/annotate_tss.py. A region counts for a gene even when "
+             "another gene's TSS is closer to it. GAPDH is the control and should be no."),
+        # smoke runs use a small test genome with shifted coordinates --> real TSS positions don't land on it
+        note("Test data: this run's small test genome uses different coordinates from GENCODE, so the TSS "
+             "positions above do not land on it; this table only means something for full-data runs.") if test_data else None,
     )
 
 
@@ -434,7 +497,7 @@ def results_layout(run_id):
             regions_section(df),
             pca_section(run_id),
             tss_section(run_id, order),
-            gene_section(df),
+            gene_section(df, is_test_data(run_id, r.s3_input_path)),
             motif_section(run_id),
             files_section(run_id),
         ]
