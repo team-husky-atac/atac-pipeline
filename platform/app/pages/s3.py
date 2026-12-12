@@ -17,6 +17,8 @@ import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 
 import dash
+from datetime import datetime, timezone
+
 from dash import Input, Output, State, callback, dcc, html
 
 BUCKET = os.environ.get("ATAC_BUCKET", "atac-platform-husky")
@@ -28,6 +30,11 @@ PAGE_PATH = "/s3"
 # FASTQs; the full 2.7 GB dataset is copied with the AWS CLI instead.
 MAX_UPLOAD_BYTES = 256 * 1024 * 1024
 DOWNLOAD_TTL_SECONDS = 3600
+
+# Uploads never land in the folder being browsed: a samplesheet dropped
+# while looking at data/ would overwrite the real one. Every upload goes
+# under here instead, so nothing can touch data/, runs/ or results/.
+UPLOAD_PREFIX = "uploads/"
 
 s3 = boto3.client("s3", region_name=REGION)
 
@@ -156,7 +163,7 @@ def layout(prefix="", **_):
                 children=html.Div([
                     "Drag files here, or ",
                     html.A("choose files", style={"textDecoration": "underline"}),
-                    html.Div("They are uploaded into the folder shown above.",
+                    html.Div("They go to their own timestamped folder under uploads/, never to the folder shown above.",
                              style={"fontSize": "0.85rem", "color": "#6b7280"}),
                 ]),
                 style={"border": "1px dashed #9ca3af", "borderRadius": "6px",
@@ -183,6 +190,10 @@ def upload_files(contents, filenames, prefix):
         raise dash.exceptions.PreventUpdate
 
     prefix = normalise(prefix)
+    # One timestamped folder per upload, so files that arrive together
+    # stay together and a samplesheet's relative paths still resolve,
+    # and two uploads of the same name cannot collide.
+    destination = UPLOAD_PREFIX + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "/"
     uploaded, failed = [], []
 
     for content, filename in zip(contents, filenames):
@@ -193,7 +204,7 @@ def upload_files(contents, filenames, prefix):
                 failed.append(f"{filename}: {human_size(len(body))} is over the "
                               f"{human_size(MAX_UPLOAD_BYTES)} browser upload limit")
                 continue
-            s3.put_object(Bucket=BUCKET, Key=prefix + filename, Body=body)
+            s3.put_object(Bucket=BUCKET, Key=destination + os.path.basename(filename), Body=body)
             uploaded.append(f"{filename} ({human_size(len(body))})")
         except (ClientError, BotoCoreError, ValueError) as exc:
             failed.append(f"{filename}: {exc}")
@@ -201,8 +212,10 @@ def upload_files(contents, filenames, prefix):
     messages = []
     if uploaded:
         messages.append(html.Div(
-            f"Uploaded to s3://{BUCKET}/{prefix}: " + ", ".join(uploaded),
+            f"Uploaded to s3://{BUCKET}/{destination}: " + ", ".join(uploaded),
             style={"color": "#15803d", "marginBottom": "0.5rem"}))
+        messages.append(dcc.Link("Open the uploads folder",
+                                 href=f"{PAGE_PATH}?prefix={destination}"))
     for message in failed:
         messages.append(html.Div(message, style={"color": "#b91c1c"}))
 
