@@ -36,9 +36,27 @@ VERSION="v1.1.2"
 JOB_DEFINITION="atac-pipeline:10"
 
 # v1.2.0 is released as atac-pipeline:11, but no run has been loaded from it
-# yet, so it is registered on its own and every run below stays on VERSION.
+# yet, so it is registered on its own and every run in RUNS stays on VERSION.
 LATEST_VERSION="v1.2.0"
 LATEST_JOB_DEFINITION="atac-pipeline:11"
+
+# v1.0.4 is the fix release of the 1.0 line, on atac-pipeline:12. It is here
+# because 1.0 is the version the report describes, and until this release it
+# could not be run from the job definition's own defaults.
+#
+# Its run is loaded on its own rather than in the RUNS loop below, because
+# that loop puts every run on VERSION and atac-pipeline:10. This one is a
+# different version on a different revision.
+#
+# Two differences from the 1.1 and 1.2 revisions, both expected:
+# the revision takes no min_samples, so the version has no min_samples
+# setting; and the run publishes no consensus_summary.tsv, which the loader
+# does not need and nothing else reads.
+V104_VERSION="v1.0.4"
+V104_JOB_DEFINITION="atac-pipeline:12"
+V104_RUN_ID="8"
+V104_PREFIX="runs/v104-smoke-20261212/results"
+V104_JOB_ID="ccf5988e-98b3-4ffe-8da9-92e879d881c6"
 
 # run_id | label | results prefix under $BUCKET | Batch job id
 #
@@ -167,6 +185,14 @@ step "Registering $PIPELINE $LATEST_VERSION from $LATEST_JOB_DEFINITION"
   --job-definition "$LATEST_JOB_DEFINITION" \
   --profile "$PROFILE"
 
+step "Registering $PIPELINE $V104_VERSION from $V104_JOB_DEFINITION"
+"$PYTHON" "$REGISTER" \
+  --db "$DB" \
+  --pipeline "$PIPELINE" \
+  --version "$V104_VERSION" \
+  --job-definition "$V104_JOB_DEFINITION" \
+  --profile "$PROFILE"
+
 step "Registering $VC_PIPELINE $VC_VERSION from $VC_JOB_DEFINITION"
 "$PYTHON" "$REGISTER" \
   --db "$DB" \
@@ -202,6 +228,20 @@ step "Loading run $VC_RUN_ID (variant-call smoke) from $VC_PREFIX"
   --pipeline "$VC_PIPELINE" \
   --job-definition "$VC_JOB_DEFINITION" \
   --batch-job-id "$VC_JOB_ID" \
+  --status SUCCEEDED \
+  --submitted-by "build_db.sh" \
+  --profile "$PROFILE"
+
+step "Loading run $V104_RUN_ID ($V104_VERSION smoke) from $V104_PREFIX"
+"$PYTHON" "$LOADER" \
+  --db "$DB" \
+  --results "$BUCKET/$V104_PREFIX" \
+  --run-id "$V104_RUN_ID" \
+  --create-run \
+  --version "$V104_VERSION" \
+  --pipeline "$PIPELINE" \
+  --job-definition "$V104_JOB_DEFINITION" \
+  --batch-job-id "$V104_JOB_ID" \
   --status SUCCEEDED \
   --submitted-by "build_db.sh" \
   --profile "$PROFILE"
