@@ -13,7 +13,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -22,6 +22,45 @@ sys.path.insert(0, str(REPO / "platform" / "db"))
 import load_run  # noqa: E402
 
 SCHEMA = REPO / "platform" / "db" / "schema.sql"
+
+# The fixture job every argv_for load asks about. Epoch milliseconds, the way
+# Batch reports them: started 2026-12-11 21:43:17 UTC, stopped 21:48:41 UTC.
+FAKE_JOB = {
+    "jobId": "test-job-0001",
+    "status": "SUCCEEDED",
+    "createdAt": 1797025000000,
+    "startedAt": 1797025397000,
+    "stoppedAt": 1797025721000,
+}
+
+
+def fake_describe_batch_job(job_id, profile=None):
+    """Stands in for describe-jobs so no test needs AWS."""
+    if job_id != FAKE_JOB["jobId"]:
+        raise load_run.LoaderError(f"AWS Batch has no job {job_id}")
+    return dict(FAKE_JOB)
+
+
+def setUpModule():
+    global _real_describe
+    _real_describe = load_run.describe_batch_job
+    load_run.describe_batch_job = fake_describe_batch_job
+
+
+def tearDownModule():
+    load_run.describe_batch_job = _real_describe
+
+
+@contextmanager
+def replaced_describe(func):
+    """Swap in another stand-in for the length of one with block."""
+    previous = load_run.describe_batch_job
+    load_run.describe_batch_job = func
+    try:
+        yield
+    finally:
+        load_run.describe_batch_job = previous
+
 
 SAMPLES = ["veh_r1", "e2_r1"]
 REGIONS = ["peak_000001", "peak_000002", "peak_000003"]
@@ -564,6 +603,78 @@ class TestMissingFiles(LoaderTestCase):
         self.assertIn("--create-run", str(caught.exception))
         with closing(open_db(self.db)) as conn:
             self.assertEqual(self.count(conn, "samples"), 0)
+
+
+class TestBatchJobTimes(LoaderTestCase):
+    """--batch-job-id fills started_at and finished_at from describe-jobs."""
+
+    def run_row(self):
+        with closing(open_db(self.db)) as conn:
+            return conn.execute("SELECT * FROM runs WHERE run_id = 1").fetchone()
+
+    def test_the_two_times_are_stored(self):
+        self.run_loader()
+        run = self.run_row()
+        self.assertEqual(run["started_at"], "2026-12-11 21:43:17")
+        self.assertEqual(run["finished_at"], "2026-12-11 21:48:41")
+
+    def test_submitted_at_is_left_alone(self):
+        # started_at is the job starting, not the form submitting it.
+        self.run_loader()
+        run = self.run_row()
+        self.assertIsNotNone(run["submitted_at"])
+        self.assertNotEqual(run["submitted_at"], run["started_at"])
+
+    def test_a_running_job_has_no_finished_at(self):
+        running = {k: v for k, v in FAKE_JOB.items() if k != "stoppedAt"}
+        with replaced_describe(lambda job_id, profile=None: running):
+            self.run_loader()
+        run = self.run_row()
+        self.assertEqual(run["started_at"], "2026-12-11 21:43:17")
+        self.assertIsNone(run["finished_at"])
+
+    def test_a_queued_job_has_neither(self):
+        queued = {"jobId": FAKE_JOB["jobId"], "status": "RUNNABLE"}
+        with replaced_describe(lambda job_id, profile=None: queued):
+            self.run_loader()
+        run = self.run_row()
+        self.assertIsNone(run["started_at"])
+        self.assertIsNone(run["finished_at"])
+
+    def test_without_the_flag_both_stay_null(self):
+        argv = [
+            "--db", str(self.db), "--results", str(self.root), "--run-id", "1",
+            "--create-run", "--version", "1.1.2",
+        ]
+        load_run.load(load_run.build_parser().parse_args(argv))
+        run = self.run_row()
+        self.assertIsNone(run["started_at"])
+        self.assertIsNone(run["finished_at"])
+
+    def test_an_unknown_job_stops_the_load_before_anything_is_written(self):
+        argv = [
+            "--db", str(self.db), "--results", str(self.root), "--run-id", "1",
+            "--create-run", "--version", "1.1.2",
+            "--batch-job-id", "no-such-job",
+        ]
+        args = load_run.build_parser().parse_args(argv)
+        with self.assertRaises(load_run.LoaderError) as caught:
+            load_run.load(args)
+        self.assertIn("no-such-job", str(caught.exception))
+        with closing(open_db(self.db)) as conn:
+            self.assertEqual(self.count(conn, "samples"), 0)
+            self.assertEqual(self.count(conn, "runs"), 0)
+
+    def test_epoch_ms_to_text(self):
+        self.assertEqual(load_run.epoch_ms_to_text(1797025397000), "2026-12-11 21:43:17")
+        self.assertIsNone(load_run.epoch_ms_to_text(None))
+
+    def test_the_times_are_refreshed_on_a_repeat_load(self):
+        self.run_loader()
+        later = dict(FAKE_JOB, startedAt=1797025397000, stoppedAt=1797026000000)
+        with replaced_describe(lambda job_id, profile=None: later):
+            self.run_loader()
+        self.assertEqual(self.run_row()["finished_at"], "2026-12-11 21:53:20")
 
 
 class TestHelpers(unittest.TestCase):

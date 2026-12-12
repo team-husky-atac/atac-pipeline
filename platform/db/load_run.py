@@ -13,6 +13,11 @@ Usage:
                      [--create-run --version 1.1.2 --batch-job-id <id>
                       --status SUCCEEDED --job-definition atac-pipeline:10]
 
+Given --batch-job-id the loader also calls describe-jobs for that job and
+stores its startedAt and stoppedAt as the run's started_at and finished_at.
+That call needs boto3 and working credentials, and it happens before anything
+is written, so a run that cannot be looked up stops the load.
+
 Loading the same run again replaces that run's rows in a single transaction,
 so repeating a load is safe. If an expected file is missing the loader stops
 before it writes anything and names the file. Every connection runs
@@ -31,6 +36,7 @@ import io
 import os
 import sqlite3
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -215,6 +221,48 @@ def open_source(path, profile=None):
     if str(path).startswith("s3://"):
         return S3Source(path, profile)
     return LocalSource(path)
+
+
+# ---------------------------------------------------------------------------
+# Batch job times
+# ---------------------------------------------------------------------------
+
+
+def epoch_ms_to_text(value):
+    """Batch reports times as epoch milliseconds, the schema stores UTC text."""
+    if value is None:
+        return None
+    moment = datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+    return moment.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def describe_batch_job(job_id, profile=None):
+    """One describe-jobs call, kept apart so the tests can stand in for it."""
+    try:
+        import boto3  # imported here so a load without --batch-job-id needs no boto3
+    except ImportError as exc:
+        raise LoaderError(
+            "reading Batch job times needs boto3: pip install boto3, "
+            "or leave --batch-job-id off"
+        ) from exc
+    session = boto3.session.Session(profile_name=profile) if profile else boto3.session.Session()
+    jobs = session.client("batch").describe_jobs(jobs=[job_id]).get("jobs", [])
+    if not jobs:
+        raise LoaderError(f"AWS Batch has no job {job_id}")
+    return jobs[0]
+
+
+def batch_job_times(job_id, profile=None):
+    """The run's started_at and finished_at, from the job's own record.
+
+    A job still on the queue has no startedAt and one still running has no
+    stoppedAt, so either half may come back None rather than being an error.
+    """
+    job = describe_batch_job(job_id, profile)
+    return (
+        epoch_ms_to_text(job.get("startedAt")),
+        epoch_ms_to_text(job.get("stoppedAt")),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -757,6 +805,9 @@ def write_run(conn, run_id, data):
 def load(args):
     source = open_source(args.results, args.profile)
     data = parse_run(source)
+    # Asked for before the transaction opens, so a slow or failing AWS call
+    # does not sit inside BEGIN and nothing is written if it fails.
+    times = batch_job_times(args.batch_job_id, args.profile) if args.batch_job_id else None
 
     conn = connect(args.db)
     try:
@@ -770,6 +821,11 @@ def load(args):
                 "Pass --create-run with --version to make it."
             )
         counts = write_run(conn, args.run_id, data)
+        if times is not None:
+            conn.execute(
+                "UPDATE runs SET started_at = ?, finished_at = ? WHERE run_id = ?",
+                (times[0], times[1], args.run_id),
+            )
         problems = conn.execute("PRAGMA foreign_key_check").fetchall()
         if problems:
             raise LoaderError(f"foreign_key_check found {len(problems)} bad rows, rolled back")
@@ -805,7 +861,11 @@ def build_parser():
     parser.add_argument(
         "--pipeline", default="atac-seq", help="pipeline name (default: atac-seq)"
     )
-    parser.add_argument("--batch-job-id", help="the AWS Batch job id for this run")
+    parser.add_argument(
+        "--batch-job-id",
+        help="the AWS Batch job id for this run. The job's startedAt and stoppedAt"
+             " become the run's started_at and finished_at",
+    )
     parser.add_argument("--status", default="SUCCEEDED", help="run status (default: SUCCEEDED)")
     parser.add_argument("--job-definition", help="Batch job definition, e.g. atac-pipeline:10")
     parser.add_argument(
