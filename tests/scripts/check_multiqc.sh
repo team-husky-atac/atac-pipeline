@@ -27,7 +27,7 @@ if [[ -f "$FASTQC_TABLE" ]]; then
     while IFS=, read -r fq1 fq2; do
         for fq in "$fq1" "$fq2"; do
             expected=$(basename "$fq" .fastq.gz)
-            if grep -qx "$expected" <<< "$names"; then
+            if grep -qxF "$expected" <<< "$names"; then
                 echo "OK   $expected"
             else
                 echo "FAIL $expected not in MultiQC report"
