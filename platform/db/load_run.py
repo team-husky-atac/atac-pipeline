@@ -128,6 +128,13 @@ RESULT_TYPES = {
 
 MISSING = ("", "NA", "NaN", "nan", "None", "null", ".")
 
+# What goes in pipelines.description when a pipeline row has to be made. The
+# wording matches seed_example.sql so the two agree.
+PIPELINE_DESCRIPTIONS = {
+    "atac-seq": "ATAC-seq chromatin accessibility pipeline (MCF-7, estradiol vs vehicle)",
+    "variant-call": "Germline variant calling, joint genotyping across a cohort",
+}
+
 
 class LoaderError(Exception):
     """Anything that should stop the load with a readable message."""
@@ -639,40 +646,74 @@ def connect(db_path):
     return conn
 
 
-def ensure_run(conn, args, source):
-    """Creates the pipeline, version and run rows a --create-run load needs."""
-    pipeline = conn.execute(
-        "SELECT pipeline_id FROM pipelines WHERE name = ?", (args.pipeline,)
-    ).fetchone()
-    if pipeline is None:
-        cur = conn.execute(
-            "INSERT INTO pipelines (name, description) VALUES (?, ?)",
-            (args.pipeline,
-             "ATAC-seq chromatin accessibility pipeline (MCF-7, estradiol vs vehicle)"),
-        )
-        pipeline_id = cur.lastrowid
-    else:
-        pipeline_id = pipeline["pipeline_id"]
+def image_uri_for(tag):
+    """The container image a new version row records.
 
-    tag = normalise_tag(args.version)
-    version = conn.execute(
+    A placeholder rather than the real ECR uri, because the account id must not
+    land in the repo.
+    """
+    return f"<ECR_ACCOUNT>.dkr.ecr.us-east-2.amazonaws.com/atac-pipeline:{tag}"
+
+
+def ensure_pipeline(conn, name, description=None):
+    """The pipeline_id for a pipeline name, inserting the row if it is missing."""
+    row = conn.execute(
+        "SELECT pipeline_id FROM pipelines WHERE name = ?", (name,)
+    ).fetchone()
+    if row is not None:
+        return row["pipeline_id"]
+    cur = conn.execute(
+        "INSERT INTO pipelines (name, description) VALUES (?, ?)",
+        (name, description if description is not None else PIPELINE_DESCRIPTIONS.get(name)),
+    )
+    return cur.lastrowid
+
+
+def ensure_version(conn, pipeline_id, tag, job_definition=None, image_uri=None,
+                   released_at=None, update=False):
+    """The version_id for a tag under a pipeline, inserting the row if missing.
+
+    update=True also refreshes the image and job definition of a row that is
+    already there, which is what registering a version again should do.
+    released_at is left alone on an update: a version is released once.
+    """
+    row = conn.execute(
         "SELECT version_id FROM versions WHERE pipeline_id = ? AND tag = ?",
         (pipeline_id, tag),
     ).fetchone()
-    if version is None:
-        # The placeholder keeps the account id out of the repo, and matches
-        # the spelling already in the committed platform database.
-        image_uri = args.image_uri or (
-            f"<ECR_ACCOUNT>.dkr.ecr.us-east-1.amazonaws.com/atac-platform-husky:{tag}"
+    image_uri = image_uri or image_uri_for(tag)
+    if row is None:
+        if released_at is None:
+            cur = conn.execute(
+                """INSERT INTO versions (pipeline_id, tag, image_uri, job_definition_arn)
+                   VALUES (?, ?, ?, ?)""",
+                (pipeline_id, tag, image_uri, job_definition),
+            )
+        else:
+            cur = conn.execute(
+                """INSERT INTO versions (pipeline_id, tag, image_uri,
+                                         job_definition_arn, released_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (pipeline_id, tag, image_uri, job_definition, released_at),
+            )
+        return cur.lastrowid
+
+    version_id = row["version_id"]
+    if update:
+        conn.execute(
+            "UPDATE versions SET image_uri = ?, job_definition_arn = ? WHERE version_id = ?",
+            (image_uri, job_definition, version_id),
         )
-        cur = conn.execute(
-            """INSERT INTO versions (pipeline_id, tag, image_uri, job_definition_arn)
-               VALUES (?, ?, ?, ?)""",
-            (pipeline_id, tag, image_uri, args.job_definition),
-        )
-        version_id = cur.lastrowid
-    else:
-        version_id = version["version_id"]
+    return version_id
+
+
+def ensure_run(conn, args, source):
+    """Creates the pipeline, version and run rows a --create-run load needs."""
+    pipeline_id = ensure_pipeline(conn, args.pipeline)
+    version_id = ensure_version(
+        conn, pipeline_id, normalise_tag(args.version),
+        job_definition=args.job_definition, image_uri=args.image_uri,
+    )
 
     samplesheet = source.uri("samplesheet/samplesheet.csv")
     outdir = source.uri("").rstrip("/")
