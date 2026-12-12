@@ -6,7 +6,8 @@ Talks to the local SQLite platform DB (db/atac_platform.db, schema in db/schema.
 import sqlite3
 import os
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "..", "db", "atac_platform.db")
+# ATAC_DB=<file> --> use another database (e.g. one built and loaded with the ATAC-60 loader); default unchanged
+DB_PATH = os.environ.get("ATAC_DB") or os.path.join(os.path.dirname(__file__), "..", "db", "atac_platform.db")
 
 
 def get_conn():
@@ -136,6 +137,14 @@ def list_active_batch_jobs():
 
 
 def update_run_status(run_id, status):
+    # run reaches SUCCEEDED or FAILED --> stamp finished_at once (ATAC-58); the loader can later
+    # replace it with Batch's own stop time
     with get_conn() as conn:
-        conn.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
+        conn.execute(
+            """UPDATE runs SET status = ?,
+                   finished_at = CASE WHEN ? IN ('SUCCEEDED', 'FAILED') AND finished_at IS NULL
+                                      THEN datetime('now') ELSE finished_at END
+               WHERE run_id = ?""",
+            (status, status, run_id),
+        )
         conn.commit()
