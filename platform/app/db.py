@@ -151,3 +151,19 @@ def get_run(run_id):
             "metrics": metrics,
             "results": results,
         }
+
+
+def list_active_batch_jobs():
+    """Runs that have a Batch job but aren't in a terminal state yet, for status polling."""
+    with get_conn() as conn:
+        return conn.execute(
+            """SELECT run_id, batch_job_id FROM runs
+               WHERE batch_job_id IS NOT NULL AND batch_job_id != ''
+               AND status NOT IN ('SUCCEEDED', 'FAILED')"""
+        ).fetchall()
+
+
+def update_run_status(run_id, status):
+    with get_conn() as conn:
+        conn.execute("UPDATE runs SET status = ? WHERE run_id = ?", (status, run_id))
+        conn.commit()
