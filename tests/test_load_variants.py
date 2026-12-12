@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -374,6 +375,45 @@ class TestLoad(LoaderTestCase):
         self.assertEqual(run["finished_at"], "2026-12-12 18:24:37")
         with open_db(self.db) as conn:
             self.assertEqual(self.count(conn, "run_settings"), 0)
+
+    def test_submitted_at_comes_from_created_at(self):
+        """ATAC-76: the time the job was submitted, not the time of the load."""
+        self.run_loader(extra=["--batch-job-id", FAKE_JOB["jobId"]])
+        with open_db(self.db) as conn:
+            run = conn.execute("SELECT * FROM runs WHERE run_id = 1").fetchone()
+        # The job's createdAt to the second, which no clock at load time
+        # would land on. It is earlier than startedAt, when a host picked
+        # the job up.
+        self.assertEqual(run["submitted_at"], "2026-12-12 18:19:12")
+        self.assertLess(run["submitted_at"], run["started_at"])
+
+    def test_submitted_at_is_the_load_time_without_a_job(self):
+        """The manifest says when the pipeline ran, not when it was submitted,
+        so with no job to ask the row keeps the default it was made with."""
+        self.run_loader()
+        with open_db(self.db) as conn:
+            run = conn.execute("SELECT * FROM runs WHERE run_id = 1").fetchone()
+        self.assertEqual(
+            run["submitted_at"][:10], datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        )
+
+    def test_a_job_without_created_at_leaves_submitted_at_alone(self):
+        no_created = {k: v for k, v in FAKE_JOB.items() if k != "createdAt"}
+        with replaced_describe(lambda job_id, profile=None: no_created):
+            self.run_loader(extra=["--batch-job-id", FAKE_JOB["jobId"]])
+        with open_db(self.db) as conn:
+            run = conn.execute("SELECT * FROM runs WHERE run_id = 1").fetchone()
+        self.assertIsNotNone(run["submitted_at"])
+        self.assertEqual(run["started_at"], "2026-12-12 18:20:40")
+
+    def test_a_repeat_load_keeps_the_job_time(self):
+        self.run_loader(extra=["--batch-job-id", FAKE_JOB["jobId"]])
+        with open_db(self.db) as conn:
+            first = conn.execute("SELECT submitted_at FROM runs WHERE run_id = 1").fetchone()[0]
+        self.run_loader(extra=["--batch-job-id", FAKE_JOB["jobId"]])
+        with open_db(self.db) as conn:
+            again = conn.execute("SELECT submitted_at FROM runs WHERE run_id = 1").fetchone()[0]
+        self.assertEqual(again, first)
 
     def test_times_and_settings_come_from_batch_when_a_job_is_given(self):
         counts, _ = self.run_loader(extra=["--batch-job-id", FAKE_JOB["jobId"]])

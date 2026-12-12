@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -614,7 +615,7 @@ class TestMissingFiles(LoaderTestCase):
 
 
 class TestBatchJobTimes(LoaderTestCase):
-    """--batch-job-id fills started_at and finished_at from describe-jobs."""
+    """--batch-job-id fills the three run times from describe-jobs."""
 
     def run_row(self):
         with closing(open_db(self.db)) as conn:
@@ -626,12 +627,39 @@ class TestBatchJobTimes(LoaderTestCase):
         self.assertEqual(run["started_at"], "2026-12-11 21:43:17")
         self.assertEqual(run["finished_at"], "2026-12-11 21:48:41")
 
-    def test_submitted_at_is_left_alone(self):
-        # started_at is the job starting, not the form submitting it.
+    def test_submitted_at_comes_from_created_at(self):
+        """ATAC-76: the time the job was submitted, not the time of the load.
+
+        createdAt is when the job was put on the queue, which is earlier than
+        startedAt, when a host picked it up.
+        """
         self.run_loader()
         run = self.run_row()
-        self.assertIsNotNone(run["submitted_at"])
+        self.assertEqual(run["submitted_at"], "2026-12-11 21:36:40")
         self.assertNotEqual(run["submitted_at"], run["started_at"])
+        self.assertLess(run["submitted_at"], run["started_at"])
+
+    def test_submitted_at_is_not_the_load_time(self):
+        """The row is not stamped with now, however long after the run it loads."""
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        self.run_loader()
+        self.assertNotEqual(self.run_row()["submitted_at"][:10], today)
+
+    def test_a_job_without_created_at_leaves_submitted_at_alone(self):
+        no_created = {k: v for k, v in FAKE_JOB.items() if k != "createdAt"}
+        with replaced_describe(lambda job_id, profile=None: no_created):
+            self.run_loader()
+        run = self.run_row()
+        # submitted_at is NOT NULL, so the row keeps the default it was made
+        # with rather than losing the only value it has.
+        self.assertIsNotNone(run["submitted_at"])
+        self.assertEqual(run["started_at"], "2026-12-11 21:43:17")
+
+    def test_a_repeat_load_keeps_the_job_time(self):
+        self.run_loader()
+        first = self.run_row()["submitted_at"]
+        self.run_loader()
+        self.assertEqual(self.run_row()["submitted_at"], first)
 
     def test_a_running_job_has_no_finished_at(self):
         running = {k: v for k, v in FAKE_JOB.items() if k != "stoppedAt"}
@@ -658,6 +686,11 @@ class TestBatchJobTimes(LoaderTestCase):
         run = self.run_row()
         self.assertIsNone(run["started_at"])
         self.assertIsNone(run["finished_at"])
+        # Nothing to ask, so submitted_at stays the schema default, which is
+        # the time of the load.
+        self.assertEqual(
+            run["submitted_at"][:10], datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        )
 
     def test_an_unknown_job_stops_the_load_before_anything_is_written(self):
         argv = [

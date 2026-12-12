@@ -4,6 +4,8 @@ and the Results page into one multi-page Dash app so the Sprint 2 demo
 can go form -> submit -> results in a single running app.
 """
 
+import os
+
 import dash
 from dash import html, page_container
 
@@ -29,4 +31,8 @@ app.layout = html.Div(
 )
 
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=8050)
+    # Debug mode serves the Werkzeug debugger, which runs Python for anyone
+    # who can reach the port, and the app listens on every interface. So it
+    # is off unless ATAC_DEBUG=1 asks for it: ATAC_DEBUG=1 python app.py
+    debug = os.environ.get("ATAC_DEBUG") == "1"
+    app.run(debug=debug, host="0.0.0.0", port=8050)
