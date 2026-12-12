@@ -157,6 +157,10 @@ class ResultsSource:
     def read_text(self, rel):
         raise NotImplementedError
 
+    def read_bytes(self, rel):
+        """The raw bytes of a published file, for anything not UTF-8 text."""
+        raise NotImplementedError
+
     def uri(self, rel):
         raise NotImplementedError
 
@@ -182,6 +186,9 @@ class LocalSource(ResultsSource):
 
     def read_text(self, rel):
         return (self.root / rel).read_text(encoding="utf-8")
+
+    def read_bytes(self, rel):
+        return (self.root / rel).read_bytes()
 
     def uri(self, rel):
         return str(self.root / rel)
@@ -219,8 +226,11 @@ class S3Source(ResultsSource):
         return self._listing
 
     def read_text(self, rel):
+        return self.read_bytes(rel).decode("utf-8")
+
+    def read_bytes(self, rel):
         body = self.client.get_object(Bucket=self.bucket, Key=self.prefix + rel)["Body"]
-        return body.read().decode("utf-8")
+        return body.read()
 
     def uri(self, rel):
         return f"s3://{self.bucket}/{self.prefix}{rel}"
@@ -724,15 +734,21 @@ def ensure_version(conn, pipeline_id, tag, job_definition=None, image_uri=None,
     return version_id
 
 
-def ensure_run(conn, args, source):
-    """Creates the pipeline, version and run rows a --create-run load needs."""
+def ensure_run(conn, args, source, input_path=None):
+    """Creates the pipeline, version and run rows a --create-run load needs.
+
+    input_path is runs.s3_input_path. It defaults to the samplesheet an
+    ATAC-seq run publishes next to its results, which is where this loader
+    has always taken it from. Another pipeline whose results do not carry
+    the samplesheet passes its own.
+    """
     pipeline_id = ensure_pipeline(conn, args.pipeline)
     version_id = ensure_version(
         conn, pipeline_id, normalise_tag(args.version),
         job_definition=args.job_definition, image_uri=args.image_uri,
     )
 
-    samplesheet = source.uri("samplesheet/samplesheet.csv")
+    samplesheet = input_path or source.uri("samplesheet/samplesheet.csv")
     outdir = source.uri("").rstrip("/")
     existing = conn.execute("SELECT run_id FROM runs WHERE run_id = ?", (args.run_id,)).fetchone()
     if existing is None:

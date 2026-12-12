@@ -30,6 +30,12 @@ jobs:
       - name: Run the version registration tests
         run: python -m unittest tests.test_register_version
 
+      # The variant loader tests (ATAC-64). The VCF fixture is written by the
+      # test and gzipped with the standard library, so there is no bcftools
+      # and no AWS here either.
+      - name: Run the variant loader tests
+        run: python -m unittest tests.test_load_variants
+
   image-smoke-test:
     runs-on: ubuntu-latest
     defaults:
