@@ -23,6 +23,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCHEMA="$HERE/schema.sql"
 REGISTER="$HERE/register_version.py"
 LOADER="$HERE/load_run.py"
+VARIANT_LOADER="$HERE/load_variants.py"
 
 # platform/app/db.py resolves DB_PATH to platform/db/atac_platform.db.
 DEFAULT_DB="$HERE/atac_platform.db"
@@ -56,6 +57,32 @@ RUNS=(
   "5|atac-run-8|runs/test-min-samples-4/results|3d1e8b5e-c40d-4cd9-ba97-88cd9b0a3f88"
   "6|atac-run-9|runs/test-min-samples-2_1/results|c33a93c2-4415-42da-9797-bb50336fea6d"
 )
+
+# The variant-call smoke run, loaded by load_variants.py rather than the
+# loop above, because its results are a VCF and a manifest rather than the
+# ATAC-seq tables.
+#
+# It reads a pinned copy of the results, not variant-call/runs/default.
+# Every variant-call revision publishes to that same default prefix, so each
+# run overwrites the one before it, which already happened once on
+# 2026-12-12. The copy under smoke-v1.1.1 was taken that day from the output
+# of job 3c2a4ae0 on variant-call:5, so a rebuild loads the same files every
+# time. Its VCF is sha256
+# 7603deaf5cafdb368c922d98b042b54a507d1d746bb603cce0d39ec71f85dad4, which is
+# the checksum the manifest next to it records.
+#
+# One oddity that follows from the pinning: the Batch job's own outdir
+# parameter still reads runs/default/results, because that is where the job
+# actually wrote. So this run's s3_output_path is the pinned prefix while its
+# outdir run_setting is the original one. Both are true, and the run settings
+# are meant to be the values the job ran with rather than where the files
+# were put afterwards.
+VC_PIPELINE="variant-call"
+VC_VERSION="v1.1.1"
+VC_JOB_DEFINITION="variant-call:5"
+VC_RUN_ID="7"
+VC_PREFIX="variant-call/runs/smoke-v1.1.1/results"
+VC_JOB_ID="3c2a4ae0-087e-40e3-b93c-482c6435e5d4"
 
 STEP="starting up"
 trap 'printf "\nbuild_db.sh failed during: %s\n" "$STEP" >&2' ERR
@@ -95,7 +122,7 @@ DB="${DB:-$DEFAULT_DB}"
 
 step "Checking what we need"
 
-for f in "$SCHEMA" "$REGISTER" "$LOADER"; do
+for f in "$SCHEMA" "$REGISTER" "$LOADER" "$VARIANT_LOADER"; do
   [ -f "$f" ] || die "missing $f"
 done
 
@@ -140,6 +167,14 @@ step "Registering $PIPELINE $LATEST_VERSION from $LATEST_JOB_DEFINITION"
   --job-definition "$LATEST_JOB_DEFINITION" \
   --profile "$PROFILE"
 
+step "Registering $VC_PIPELINE $VC_VERSION from $VC_JOB_DEFINITION"
+"$PYTHON" "$REGISTER" \
+  --db "$DB" \
+  --pipeline "$VC_PIPELINE" \
+  --version "$VC_VERSION" \
+  --job-definition "$VC_JOB_DEFINITION" \
+  --profile "$PROFILE"
+
 for entry in "${RUNS[@]}"; do
   IFS='|' read -r run_id label prefix job_id <<<"$entry"
   step "Loading run $run_id ($label) from $prefix"
@@ -156,6 +191,20 @@ for entry in "${RUNS[@]}"; do
     --submitted-by "build_db.sh" \
     --profile "$PROFILE"
 done
+
+step "Loading run $VC_RUN_ID (variant-call smoke) from $VC_PREFIX"
+"$PYTHON" "$VARIANT_LOADER" \
+  --db "$DB" \
+  --results "$BUCKET/$VC_PREFIX" \
+  --run-id "$VC_RUN_ID" \
+  --create-run \
+  --version "$VC_VERSION" \
+  --pipeline "$VC_PIPELINE" \
+  --job-definition "$VC_JOB_DEFINITION" \
+  --batch-job-id "$VC_JOB_ID" \
+  --status SUCCEEDED \
+  --submitted-by "build_db.sh" \
+  --profile "$PROFILE"
 
 # --- summary --------------------------------------------------------------
 
