@@ -13,10 +13,12 @@ Usage:
                      [--create-run --version 1.1.2 --batch-job-id <id>
                       --status SUCCEEDED --job-definition atac-pipeline:10]
 
-Given --batch-job-id the loader also calls describe-jobs for that job and
-stores its startedAt and stoppedAt as the run's started_at and finished_at.
-That call needs boto3 and working credentials, and it happens before anything
-is written, so a run that cannot be looked up stops the load.
+Given --batch-job-id the loader also calls describe-jobs for that job. Its
+startedAt and stoppedAt become the run's started_at and finished_at, and its
+Batch parameters become the run_settings rows, so the results page can show
+the values the run actually used. workdir is skipped, being plumbing rather
+than a setting. That call needs boto3 and working credentials, and it happens
+before anything is written, so a run that cannot be looked up stops the load.
 
 Loading the same run again replaces that run's rows in a single transaction,
 so repeating a load is safe. If an expected file is missing the loader stops
@@ -231,8 +233,12 @@ def open_source(path, profile=None):
 
 
 # ---------------------------------------------------------------------------
-# Batch job times
+# Batch job times and settings
 # ---------------------------------------------------------------------------
+
+# Batch parameters that are plumbing rather than a setting someone chose, so
+# they do not belong in run_settings next to min_samples and the rest.
+SETTINGS_SKIPPED = {"workdir"}
 
 
 def epoch_ms_to_text(value):
@@ -259,16 +265,27 @@ def describe_batch_job(job_id, profile=None):
     return jobs[0]
 
 
-def batch_job_times(job_id, profile=None):
-    """The run's started_at and finished_at, from the job's own record.
+def batch_job_facts(job_id, profile=None):
+    """What the run rows take from the job's own record, in one call.
 
-    A job still on the queue has no startedAt and one still running has no
-    stoppedAt, so either half may come back None rather than being an error.
+    started_at and finished_at come from startedAt and stoppedAt. A job still
+    on the queue has no startedAt and one still running has no stoppedAt, so
+    either may come back None rather than being an error.
+
+    settings are the job's Batch parameters, the values this run actually ran
+    with, minus the ones in SETTINGS_SKIPPED.
     """
     job = describe_batch_job(job_id, profile)
+    parameters = job.get("parameters") or {}
+    settings = {
+        name: value
+        for name, value in parameters.items()
+        if name not in SETTINGS_SKIPPED
+    }
     return (
         epoch_ms_to_text(job.get("startedAt")),
         epoch_ms_to_text(job.get("stoppedAt")),
+        settings,
     )
 
 
@@ -848,7 +865,7 @@ def load(args):
     data = parse_run(source)
     # Asked for before the transaction opens, so a slow or failing AWS call
     # does not sit inside BEGIN and nothing is written if it fails.
-    times = batch_job_times(args.batch_job_id, args.profile) if args.batch_job_id else None
+    facts = batch_job_facts(args.batch_job_id, args.profile) if args.batch_job_id else None
 
     conn = connect(args.db)
     try:
@@ -862,11 +879,20 @@ def load(args):
                 "Pass --create-run with --version to make it."
             )
         counts = write_run(conn, args.run_id, data)
-        if times is not None:
+        if facts is not None:
+            started_at, finished_at, settings = facts
             conn.execute(
                 "UPDATE runs SET started_at = ?, finished_at = ? WHERE run_id = ?",
-                (times[0], times[1], args.run_id),
+                (started_at, finished_at, args.run_id),
             )
+            # Cleared first, so a repeat load replaces this run's settings
+            # rather than doubling them or leaving one the job no longer has.
+            conn.execute("DELETE FROM run_settings WHERE run_id = ?", (args.run_id,))
+            conn.executemany(
+                "INSERT INTO run_settings (run_id, name, value) VALUES (?, ?, ?)",
+                [(args.run_id, name, value) for name, value in sorted(settings.items())],
+            )
+            counts["run_settings"] = len(settings)
         problems = conn.execute("PRAGMA foreign_key_check").fetchall()
         if problems:
             raise LoaderError(f"foreign_key_check found {len(problems)} bad rows, rolled back")
@@ -905,7 +931,8 @@ def build_parser():
     parser.add_argument(
         "--batch-job-id",
         help="the AWS Batch job id for this run. The job's startedAt and stoppedAt"
-             " become the run's started_at and finished_at",
+             " become the run's started_at and finished_at, and its parameters"
+             " become the run_settings rows",
     )
     parser.add_argument("--status", default="SUCCEEDED", help="run status (default: SUCCEEDED)")
     parser.add_argument("--job-definition", help="Batch job definition, e.g. atac-pipeline:10")

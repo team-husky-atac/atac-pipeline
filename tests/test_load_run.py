@@ -31,6 +31,14 @@ FAKE_JOB = {
     "createdAt": 1797025000000,
     "startedAt": 1797025397000,
     "stoppedAt": 1797025721000,
+    # Spelled the way Batch returns them, workdir included, so the loader has
+    # something to skip.
+    "parameters": {
+        "min_samples": "3",
+        "macs_gsize": "12000000",
+        "bt2_prefix": "region",
+        "workdir": "/tmp/work",
+    },
 }
 
 
@@ -664,6 +672,56 @@ class TestBatchJobTimes(LoaderTestCase):
         with closing(open_db(self.db)) as conn:
             self.assertEqual(self.count(conn, "samples"), 0)
             self.assertEqual(self.count(conn, "runs"), 0)
+
+    def test_the_parameters_become_run_settings(self):
+        self.run_loader()
+        with closing(open_db(self.db)) as conn:
+            rows = conn.execute(
+                "SELECT name, value FROM run_settings WHERE run_id = 1 ORDER BY name"
+            ).fetchall()
+        self.assertEqual(
+            [(r["name"], r["value"]) for r in rows],
+            [("bt2_prefix", "region"), ("macs_gsize", "12000000"), ("min_samples", "3")],
+        )
+
+    def test_workdir_is_skipped(self):
+        self.run_loader()
+        with closing(open_db(self.db)) as conn:
+            names = [r[0] for r in conn.execute("SELECT name FROM run_settings")]
+        self.assertIn("min_samples", names)
+        self.assertNotIn("workdir", names)
+
+    def test_a_repeat_load_replaces_the_settings(self):
+        self.run_loader()
+        changed = dict(FAKE_JOB, parameters={"min_samples": "4", "workdir": "/tmp/work"})
+        with replaced_describe(lambda job_id, profile=None: changed):
+            self.run_loader()
+        with closing(open_db(self.db)) as conn:
+            rows = conn.execute(
+                "SELECT name, value FROM run_settings WHERE run_id = 1 ORDER BY name"
+            ).fetchall()
+        # One row, the new value, and the settings the job no longer has are gone.
+        self.assertEqual([(r["name"], r["value"]) for r in rows], [("min_samples", "4")])
+
+    def test_a_job_with_no_parameters_writes_no_settings(self):
+        bare = {k: v for k, v in FAKE_JOB.items() if k != "parameters"}
+        with replaced_describe(lambda job_id, profile=None: bare):
+            self.run_loader()
+        with closing(open_db(self.db)) as conn:
+            self.assertEqual(self.count(conn, "run_settings"), 0)
+
+    def test_without_the_flag_no_settings_are_written(self):
+        argv = [
+            "--db", str(self.db), "--results", str(self.root), "--run-id", "1",
+            "--create-run", "--version", "1.1.2",
+        ]
+        load_run.load(load_run.build_parser().parse_args(argv))
+        with closing(open_db(self.db)) as conn:
+            self.assertEqual(self.count(conn, "run_settings"), 0)
+
+    def test_settings_are_counted_in_the_summary(self):
+        counts, _data = self.run_loader()
+        self.assertEqual(counts["run_settings"], 3)
 
     def test_epoch_ms_to_text(self):
         self.assertEqual(load_run.epoch_ms_to_text(1797025397000), "2026-12-11 21:43:17")
