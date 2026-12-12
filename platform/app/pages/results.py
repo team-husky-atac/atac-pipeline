@@ -112,7 +112,9 @@ def run_history():
         "       COALESCE((SELECT GROUP_CONCAT(name || '=' || value, ', ') FROM run_settings AS s "
         "                 WHERE s.run_id = r.run_id), '') AS settings, "
         "       r.s3_input_path AS input, r.status, r.submitted_by AS 'submitted by', "
-        "       r.submitted_at AS submitted, r.started_at AS started, r.finished_at AS finished, "
+        # every time in the database is UTC --> say so in the header, or they read as local
+        "       r.submitted_at AS 'submitted (UTC)', r.started_at AS 'started (UTC)', "
+        "       r.finished_at AS 'finished (UTC)', "
         "       r.batch_job_id AS 'batch job', "
         # samplesheet setting if the run has one, else the input path; smoke samplesheet --> test data
         "       CASE WHEN COALESCE((SELECT value FROM run_settings AS s "
@@ -234,7 +236,9 @@ def run_info(run_id):
     started = "-" if pd.isna(r.get("started_at")) else r["started_at"]
     lines = [
         f"Pipeline: {r.pipeline} {r.version}",
-        f"Status: {r.status}; submitted {r.submitted_at} by {r.submitted_by}, started {started}, finished {finished}",
+        # times stored UTC --> labelled once at the end, since started/finished may be "-"
+        f"Status: {r.status}; submitted {r.submitted_at} by {r.submitted_by}, "
+        f"started {started}, finished {finished} (times UTC)",
         f"Settings: {setting_text}",
         f"Input: {r.s3_input_path}",
         f"Output: {r.s3_output_path}",
@@ -355,7 +359,9 @@ def gene_section(df, test_data=False):
             near["distance"] = [interval_distance(s, e, tss) for s, e in zip(near["start"], near["end"])]
             near = near[near["distance"] <= WINDOW_BP]
         opened = near[near["status"] == "opening"].sort_values("padj") if not near.empty else near
-        row = {"gene": gene, "TSS": f"{chrom}:{tss} ({strand})"}
+        # stored 0-based to compare against BED intervals; shown 1-based so the
+        # position matches the GTF and the Confluence results page
+        row = {"gene": gene, "TSS": f"{chrom}:{tss + 1} ({strand})"}
         if not opened.empty:
             best = opened.iloc[0]
             row.update({"opens within 50 kb?": "yes", "regions that open": len(opened),
@@ -373,9 +379,10 @@ def gene_section(df, test_data=False):
     return section(
         "Named genes: does a region open within 50 kb?",
         table("genes-table", shown),
-        note("Distance is measured from each gene's own TSS (GENCODE; minus-strand genes from their end "
-             "coordinate), with the same rule as bin/annotate_tss.py. A region counts for a gene even when "
-             "another gene's TSS is closer to it. GAPDH is the control and should be no."),
+        note("TSS positions are 1-based, the same as the GTF. Distance is measured from each gene's own TSS "
+             "(GENCODE; minus-strand genes from their end coordinate), with the same rule as "
+             "bin/annotate_tss.py. A region counts for a gene even when another gene's TSS is closer to it. "
+             "GAPDH is the control and should be no."),
         # smoke runs use a small test genome with shifted coordinates --> real TSS positions don't land on it
         note("Test data: this run's small test genome uses different coordinates from GENCODE, so the TSS "
              "positions above do not land on it; this table only means something for full-data runs.") if test_data else None,

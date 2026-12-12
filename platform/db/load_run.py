@@ -14,11 +14,13 @@ Usage:
                       --status SUCCEEDED --job-definition atac-pipeline:10]
 
 Given --batch-job-id the loader also calls describe-jobs for that job. Its
-startedAt and stoppedAt become the run's started_at and finished_at, and its
-Batch parameters become the run_settings rows, so the results page can show
-the values the run actually used. workdir is skipped, being plumbing rather
-than a setting. That call needs boto3 and working credentials, and it happens
-before anything is written, so a run that cannot be looked up stops the load.
+createdAt, startedAt and stoppedAt become the run's submitted_at, started_at
+and finished_at, so a run loaded long after it ran still carries the times it
+really had, and its Batch parameters become the run_settings rows, so the
+results page can show the values the run actually used. workdir is skipped,
+being plumbing rather than a setting. That call needs boto3 and working
+credentials, and it happens before anything is written, so a run that cannot
+be looked up stops the load.
 
 Loading the same run again replaces that run's rows in a single transaction,
 so repeating a load is safe. If an expected file is missing the loader stops
@@ -38,6 +40,7 @@ import io
 import os
 import sqlite3
 import sys
+from collections import namedtuple
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -275,12 +278,19 @@ def describe_batch_job(job_id, profile=None):
     return jobs[0]
 
 
+BatchFacts = namedtuple(
+    "BatchFacts", ["submitted_at", "started_at", "finished_at", "settings"]
+)
+
+
 def batch_job_facts(job_id, profile=None):
     """What the run rows take from the job's own record, in one call.
 
-    started_at and finished_at come from startedAt and stoppedAt. A job still
-    on the queue has no startedAt and one still running has no stoppedAt, so
-    either may come back None rather than being an error.
+    submitted_at, started_at and finished_at come from createdAt, startedAt
+    and stoppedAt. A job still on the queue has no startedAt and one still
+    running has no stoppedAt, so either may come back None rather than being
+    an error. createdAt is set as soon as the job is submitted, so it is
+    normally there, but it is treated the same way.
 
     settings are the job's Batch parameters, the values this run actually ran
     with, minus the ones in SETTINGS_SKIPPED.
@@ -292,7 +302,8 @@ def batch_job_facts(job_id, profile=None):
         for name, value in parameters.items()
         if name not in SETTINGS_SKIPPED
     }
-    return (
+    return BatchFacts(
+        epoch_ms_to_text(job.get("createdAt")),
         epoch_ms_to_text(job.get("startedAt")),
         epoch_ms_to_text(job.get("stoppedAt")),
         settings,
@@ -896,11 +907,19 @@ def load(args):
             )
         counts = write_run(conn, args.run_id, data)
         if facts is not None:
-            started_at, finished_at, settings = facts
+            settings = facts.settings
             conn.execute(
                 "UPDATE runs SET started_at = ?, finished_at = ? WHERE run_id = ?",
-                (started_at, finished_at, args.run_id),
+                (facts.started_at, facts.finished_at, args.run_id),
             )
+            # The job's own createdAt, so a run loaded weeks later is not
+            # stamped with the time of the load. A job with no createdAt
+            # leaves whatever submitted_at is already on the row.
+            if facts.submitted_at is not None:
+                conn.execute(
+                    "UPDATE runs SET submitted_at = ? WHERE run_id = ?",
+                    (facts.submitted_at, args.run_id),
+                )
             # Cleared first, so a repeat load replaces this run's settings
             # rather than doubling them or leaving one the job no longer has.
             conn.execute("DELETE FROM run_settings WHERE run_id = ?", (args.run_id,))
@@ -946,9 +965,9 @@ def build_parser():
     )
     parser.add_argument(
         "--batch-job-id",
-        help="the AWS Batch job id for this run. The job's startedAt and stoppedAt"
-             " become the run's started_at and finished_at, and its parameters"
-             " become the run_settings rows",
+        help="the AWS Batch job id for this run. The job's createdAt, startedAt"
+             " and stoppedAt become the run's submitted_at, started_at and"
+             " finished_at, and its parameters become the run_settings rows",
     )
     parser.add_argument("--status", default="SUCCEEDED", help="run status (default: SUCCEEDED)")
     parser.add_argument("--job-definition", help="Batch job definition, e.g. atac-pipeline:10")

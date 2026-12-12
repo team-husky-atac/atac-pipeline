@@ -24,3 +24,14 @@ The results page reads the atac_* tables, which `platform/db/load_run.py` fills 
 
     ATAC_DB=/path/to/loaded.db python app.py
 
+## Debug mode
+
+The app runs with Dash debug mode off. Turn it on only while you are working
+on the app yourself:
+
+    ATAC_DEBUG=1 python app.py
+
+Anything other than `1` leaves it off. Debug mode serves the Werkzeug
+debugger, which will run Python for anyone who can reach port 8050, and the
+app listens on every interface, so leave it off on a shared network.
+

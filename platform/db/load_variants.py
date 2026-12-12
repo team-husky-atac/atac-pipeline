@@ -340,7 +340,7 @@ def load(args):
     # Asked for before the transaction opens, so a slow or failing AWS call
     # does not sit inside BEGIN and nothing is written if it fails.
     facts = batch_job_facts(args.batch_job_id, args.profile) if args.batch_job_id else None
-    settings = facts[2] if facts is not None else None
+    settings = facts.settings if facts is not None else None
 
     input_path = resolve_input_path(args, settings) if args.create_run else None
     if args.create_run and not args.image_uri:
@@ -362,14 +362,27 @@ def load(args):
         counts = write_run(conn, args.run_id, data)
 
         if facts is not None:
-            started_at, finished_at, settings = facts
+            submitted_at = facts.submitted_at
+            started_at, finished_at, settings = (
+                facts.started_at, facts.finished_at, facts.settings
+            )
         else:
             # No job to ask, so fall back to the times the manifest records.
+            # It says when the pipeline ran, not when the job was submitted,
+            # so submitted_at keeps whatever is already on the row.
+            submitted_at = None
             started_at, finished_at, settings = data["started_at"], data["finished_at"], {}
         conn.execute(
             "UPDATE runs SET started_at = ?, finished_at = ? WHERE run_id = ?",
             (started_at, finished_at, args.run_id),
         )
+        # The job's own createdAt, so a run loaded weeks later is not stamped
+        # with the time of the load.
+        if submitted_at is not None:
+            conn.execute(
+                "UPDATE runs SET submitted_at = ? WHERE run_id = ?",
+                (submitted_at, args.run_id),
+            )
         if settings:
             # Cleared first, so a repeat load replaces this run's settings
             # rather than doubling them or leaving one the job no longer has.
@@ -417,10 +430,11 @@ def build_parser():
     )
     parser.add_argument(
         "--batch-job-id",
-        help="the AWS Batch job id for this run. The job's startedAt and stoppedAt"
-             " become the run's started_at and finished_at, and its parameters"
-             " become the run_settings rows. Without it both times come from"
-             " the manifest and there are no run_settings",
+        help="the AWS Batch job id for this run. The job's createdAt, startedAt"
+             " and stoppedAt become the run's submitted_at, started_at and"
+             " finished_at, and its parameters become the run_settings rows."
+             " Without it the started and finished times come from the manifest,"
+             " submitted_at is left alone and there are no run_settings",
     )
     parser.add_argument("--status", default="SUCCEEDED", help="run status (default: SUCCEEDED)")
     parser.add_argument(
