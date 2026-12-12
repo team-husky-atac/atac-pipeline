@@ -10,6 +10,7 @@ process CONSENSUS_PEAKS {
     output:
     path "consensus_peaks.bed", emit: bed
     path "consensus_peaks.saf", emit: saf
+    path "consensus_summary.tsv", emit: summary
 
     script:
     def peak_args = peak_files.collect { peak ->
@@ -24,5 +25,14 @@ process CONSENSUS_PEAKS {
         --min-samples ${min_samples} \
         --bed consensus_peaks.bed \
         --saf consensus_peaks.saf
+
+    printf 'min_samples\\tn_samples\\tconsensus_peaks\\n' > consensus_summary.tsv
+
+    printf '%s\\t%s\\t%s\\n' \
+        ${min_samples} \
+        ${peak_files.size()} \
+        "\$(awk 'END {print NR+0}' consensus_peaks.bed)" \
+        >> consensus_summary.tsv
+
     """
 }

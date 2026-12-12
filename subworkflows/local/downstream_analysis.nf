@@ -55,6 +55,7 @@ workflow DOWNSTREAM_ANALYSIS {
     emit:
     consensus_bed = CONSENSUS_PEAKS.out.bed
     consensus_saf = CONSENSUS_PEAKS.out.saf
+    consensus_summary = CONSENSUS_PEAKS.out.summary
 
     counts = COUNT_FRAGMENTS.out.counts
     raw_counts = COUNT_FRAGMENTS.out.raw_counts

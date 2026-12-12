@@ -121,9 +121,26 @@ def get_run(run_id):
         settings = conn.execute(
             "SELECT name, value FROM run_settings WHERE run_id = ?", (run_id,)
         ).fetchall()
+        # run_metrics is gone: ATAC-48 replaced it with typed atac_* tables.
+        # This unpivots the five headline QC numbers back into the same
+        # sample_id / metric_name / metric_value shape, so results.py needs
+        # no edit. Metrics that are NULL for a sample are left out.
         metrics = conn.execute(
-            "SELECT sample_id, metric_name, metric_value FROM run_metrics WHERE run_id = ?",
-            (run_id,),
+            """SELECT sample_id, metric_name, metric_value FROM (
+                   SELECT sample_id, 'n_peaks' AS metric_name, n_peaks AS metric_value
+                       FROM atac_sample_qc WHERE run_id = ?
+                   UNION ALL SELECT sample_id, 'frip',               frip
+                       FROM atac_sample_qc WHERE run_id = ?
+                   UNION ALL SELECT sample_id, 'total_fragments',    total_fragments
+                       FROM atac_sample_qc WHERE run_id = ?
+                   UNION ALL SELECT sample_id, 'alignment_rate_pct', alignment_rate_pct
+                       FROM atac_sample_qc WHERE run_id = ?
+                   UNION ALL SELECT sample_id, 'duplicate_pct',      duplicate_pct
+                       FROM atac_sample_qc WHERE run_id = ?
+                   UNION ALL SELECT sample_id, 'chrm_pct',           chrm_pct
+                       FROM atac_sample_qc WHERE run_id = ?
+               ) WHERE metric_value IS NOT NULL ORDER BY sample_id, metric_name""",
+            (run_id,) * 6,
         ).fetchall()
         results = conn.execute(
             "SELECT result_type, s3_path FROM results WHERE run_id = ?", (run_id,)
