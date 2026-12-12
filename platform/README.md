@@ -32,6 +32,19 @@ on the app yourself:
     ATAC_DEBUG=1 python app.py
 
 Anything other than `1` leaves it off. Debug mode serves the Werkzeug
-debugger, which will run Python for anyone who can reach port 8050, and the
-app listens on every interface, so leave it off on a shared network.
+debugger, which will run Python for anyone who can reach port 8050, so leave
+it off on a shared network.
+
+## Network access
+
+The app listens on 127.0.0.1 only, so it is reachable from this machine and
+nowhere else. That is the default because there is no login on the app, and
+the Files page can generate a download link for any object in the bucket, so
+reaching the port is enough to read the bucket.
+
+To reach it from another machine, for example when demoing from a laptop:
+
+    ATAC_HOST=0.0.0.0 python app.py
+
+Only do that on a network you trust. The port stays 8050 either way.
 
