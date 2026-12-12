@@ -2,8 +2,8 @@
 #
 # ATAC-62: build the platform demo database in one command.
 #
-# Creates the database from schema.sql, registers the released version from its
-# Batch job definition, then loads every finished run from its published
+# Creates the database from schema.sql, registers the released versions from
+# their Batch job definitions, then loads every finished run from its published
 # results. Run times and run settings come from Batch itself, so nothing in
 # here is typed in by hand except which runs to load.
 #
@@ -33,6 +33,11 @@ BUCKET="s3://atac-platform-husky"
 PIPELINE="atac-seq"
 VERSION="v1.1.2"
 JOB_DEFINITION="atac-pipeline:10"
+
+# v1.2.0 is released as atac-pipeline:11, but no run has been loaded from it
+# yet, so it is registered on its own and every run below stays on VERSION.
+LATEST_VERSION="v1.2.0"
+LATEST_JOB_DEFINITION="atac-pipeline:11"
 
 # run_id | label | results prefix under $BUCKET | Batch job id
 #
@@ -125,6 +130,14 @@ step "Registering $PIPELINE $VERSION from $JOB_DEFINITION"
   --pipeline "$PIPELINE" \
   --version "$VERSION" \
   --job-definition "$JOB_DEFINITION" \
+  --profile "$PROFILE"
+
+step "Registering $PIPELINE $LATEST_VERSION from $LATEST_JOB_DEFINITION"
+"$PYTHON" "$REGISTER" \
+  --db "$DB" \
+  --pipeline "$PIPELINE" \
+  --version "$LATEST_VERSION" \
+  --job-definition "$LATEST_JOB_DEFINITION" \
   --profile "$PROFILE"
 
 for entry in "${RUNS[@]}"; do
