@@ -1,0 +1,99 @@
+%% ER diagram of platform/db/schema.sql.
+%% Every table, its primary key, and every foreign key as a relationship.
+%% Generated from PRAGMA table_info and PRAGMA foreign_key_list, so the keys
+%% are the database's own view of the schema rather than a reading of the DDL.
+%% Columns that are both primary and foreign key are marked PK here; the
+%% foreign key shows as the relationship line.
+%% Render: npx -y @mermaid-js/mermaid-cli -i docs/schema.mmd -o docs/schema.png --size 2400 -b white
+%% (--size replaced the older -w/--width flag in mermaid-cli 11.)
+erDiagram
+    pipelines {
+        INTEGER pipeline_id PK
+    }
+    versions {
+        INTEGER version_id PK
+        INTEGER pipeline_id FK
+    }
+    version_settings {
+        INTEGER setting_id PK
+        INTEGER version_id FK
+    }
+    runs {
+        INTEGER run_id PK
+        INTEGER version_id FK
+    }
+    run_settings {
+        INTEGER run_id PK
+        TEXT name PK
+    }
+    samples {
+        INTEGER run_id PK
+        TEXT sample_id PK
+    }
+    results {
+        INTEGER result_id PK
+        INTEGER run_id FK
+        TEXT sample_id FK
+    }
+    atac_sample_qc {
+        INTEGER run_id PK
+        TEXT sample_id PK
+    }
+    atac_fragment_lengths {
+        INTEGER run_id PK
+        TEXT sample_id PK
+        INTEGER fragment_length PK
+    }
+    atac_tss_profile {
+        INTEGER run_id PK
+        TEXT sample_id PK
+        INTEGER bin_start PK
+    }
+    atac_regions {
+        INTEGER run_id PK
+        TEXT region_id PK
+    }
+    atac_region_counts {
+        INTEGER run_id PK
+        TEXT region_id PK
+        TEXT sample_id PK
+    }
+    atac_differential {
+        INTEGER run_id PK
+        TEXT region_id PK
+    }
+    atac_pca {
+        INTEGER run_id PK
+        TEXT sample_id PK
+    }
+    atac_pca_variance {
+        INTEGER run_id PK
+        TEXT component PK
+    }
+    atac_motifs {
+        INTEGER run_id PK
+        TEXT motif_id PK
+    }
+    variants {
+        INTEGER variant_id PK
+        INTEGER run_id FK
+    }
+
+    pipelines    ||--o{ versions           : "released as"
+    versions     ||--o{ version_settings   : "configured by"
+    versions     ||--o{ runs               : "run as"
+    runs         ||--o{ run_settings       : "overridden by"
+    runs         ||--o{ samples            : "has"
+    runs         ||--o{ results            : "publishes"
+    runs         ||--o{ atac_regions       : "calls"
+    runs         ||--o{ atac_motifs        : "enriches"
+    runs         ||--o{ atac_pca_variance  : "explains"
+    runs         ||--o{ variants           : "calls"
+    samples      |o--o{ results            : "attributed to"
+    samples      ||--o| atac_sample_qc     : "scored by"
+    samples      ||--o{ atac_fragment_lengths : "laddered by"
+    samples      ||--o{ atac_tss_profile   : "profiled by"
+    samples      ||--o| atac_pca           : "placed by"
+    samples      ||--o{ atac_region_counts : "counted in"
+    atac_regions ||--o{ atac_region_counts : "counted in"
+    atac_regions ||--o| atac_differential  : "tested in"

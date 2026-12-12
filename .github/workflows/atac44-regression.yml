@@ -1,0 +1,50 @@
+name: ATAC-44 Regression
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  dual-threshold-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build production image
+        run: docker build -t atac-pipeline:atac44-ci .
+
+      - name: Check image tool versions
+        run: |
+          bash tests/scripts/check_image_versions.sh \
+            atac-pipeline:atac44-ci
+
+      - name: Run dual-threshold regression
+        run: |
+          mkdir -p results/atac44-regression
+          chmod 777 results/atac44-regression
+
+          docker run --rm \
+            --platform linux/amd64 \
+            -v "$PWD/tests:/pipeline/tests:ro" \
+            -v "$PWD/results/atac44-regression:/out" \
+            -w /tmp \
+            atac-pipeline:atac44-ci \
+            bash /pipeline/tests/run_atac44_test.sh /out
+
+      - name: Upload regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atac44-regression
+          path: |
+            results/atac44-regression/regression_validation.log
+            results/atac44-regression/*/run.log
+            results/atac44-regression/*/nextflow.log
+            results/atac44-regression/*/trace.tsv
+            results/atac44-regression/*/report.html
+            results/atac44-regression/*/timeline.html
+            results/atac44-regression/*/results/consensus/consensus_summary.tsv
+          retention-days: 14
