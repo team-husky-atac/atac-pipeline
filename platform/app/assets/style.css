@@ -1,0 +1,153 @@
+/* ATAC Platform look and feel */
+
+body {
+  margin: 0;
+  background: #f4f6f8;
+  font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color: #1c2530;
+}
+
+.app-header {
+  padding: 18px 28px;
+  background: linear-gradient(90deg, #0f2545 0%, #16406e 55%, #1b6fa8 100%);
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+}
+
+.app-header .title {
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.app-header .subtitle {
+  font-size: 0.8rem;
+  opacity: 0.75;
+  font-weight: 400;
+}
+
+.page-wrap {
+  max-width: 720px;
+  margin: 36px auto 60px auto;
+  padding: 0 16px;
+}
+
+.card {
+  background: white;
+  border-radius: 14px;
+  padding: 28px 32px;
+  box-shadow: 0 1px 3px rgba(16,24,40,0.06), 0 8px 24px rgba(16,24,40,0.06);
+  border: 1px solid #eaeef2;
+}
+
+.card h2 {
+  margin-top: 0;
+  font-size: 1.4rem;
+  color: #0f2545;
+}
+
+.field-label {
+  display: block;
+  margin-top: 16px;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #44546b;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.text-input, .Select-control, input[type="text"] {
+  border-radius: 8px !important;
+}
+
+.submit-btn {
+  margin-top: 26px;
+  background: linear-gradient(90deg, #1b6fa8, #1a8f6e);
+  color: white;
+  border: none;
+  padding: 11px 22px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.15s ease;
+  box-shadow: 0 2px 6px rgba(27,111,168,0.35);
+}
+
+.submit-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(27,111,168,0.45);
+}
+
+.view-link {
+  display: inline-block;
+  margin-top: 22px;
+  color: #1b6fa8;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.view-link:hover {
+  text-decoration: underline;
+}
+
+/* --- Tn5 tagmentation hero animation --- */
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+  padding: 10px 0 4px 0;
+}
+
+.hero svg {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+}
+
+.dna-strand {
+  stroke-width: 3;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.nucleosome {
+  transition: transform 1.8s cubic-bezier(.22,.9,.3,1), opacity 1.2s ease;
+}
+
+.tn5 {
+  animation: tn5-drift 3.6s ease-in-out infinite;
+}
+
+@keyframes tn5-drift {
+  0%   { transform: translate(0px, 0px) rotate(0deg); }
+  50%  { transform: translate(6px, -4px) rotate(4deg); }
+  100% { transform: translate(0px, 0px) rotate(0deg); }
+}
+
+.insertion-flash {
+  animation: flash 2.4s ease-in-out infinite;
+}
+
+@keyframes flash {
+  0%, 100% { opacity: 0; }
+  45%      { opacity: 0; }
+  55%      { opacity: 1; }
+  75%      { opacity: 0.3; }
+}
+
+.open-chromatin-pulse {
+  animation: pulse 2.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scaleY(1); }
+  55%      { transform: scaleY(1.35); }
+}

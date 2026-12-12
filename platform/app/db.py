@@ -71,6 +71,34 @@ def set_run_batch_job(run_id, batch_job_id, status="RUNNING"):
         conn.commit()
 
 
+def list_recent_s3_input_paths(limit=20):
+    """Distinct S3 input paths used by previous runs, most recent first."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT s3_input_path FROM runs
+               WHERE s3_input_path IS NOT NULL AND s3_input_path != ''
+               GROUP BY s3_input_path
+               ORDER BY MAX(submitted_at) DESC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+        return [r["s3_input_path"] for r in rows]
+
+
+def list_recent_s3_output_paths(limit=20):
+    """Distinct S3 output paths used by previous runs, most recent first."""
+    with get_conn() as conn:
+        rows = conn.execute(
+            """SELECT s3_output_path FROM runs
+               WHERE s3_output_path IS NOT NULL AND s3_output_path != ''
+               GROUP BY s3_output_path
+               ORDER BY MAX(submitted_at) DESC
+               LIMIT ?""",
+            (limit,),
+        ).fetchall()
+        return [r["s3_output_path"] for r in rows]
+
+
 def list_runs():
     with get_conn() as conn:
         return conn.execute(
@@ -126,11 +154,11 @@ def get_run(run_id):
 
 
 def list_active_batch_jobs():
-    """Runs with a batch job id that haven't reached a terminal status yet."""
+    """Runs that have a Batch job but aren't in a terminal state yet, for status polling."""
     with get_conn() as conn:
         return conn.execute(
             """SELECT run_id, batch_job_id FROM runs
-               WHERE batch_job_id IS NOT NULL
+               WHERE batch_job_id IS NOT NULL AND batch_job_id != ''
                AND status NOT IN ('SUCCEEDED', 'FAILED')"""
         ).fetchall()
 

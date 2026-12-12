@@ -1,0 +1,65 @@
+<svg viewBox="0 0 560 170" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Animation of Tn5 transposase tagmenting open chromatin">
+  <style>
+    .strand { stroke-width: 3; fill: none; stroke-linecap: round; }
+    .closed-strand { stroke: #9aa7b8; }
+    .open-strand { stroke: #1b6fa8; }
+    .nuc { fill: #8a97a8; }
+    .nuc-r { fill: #8a97a8; }
+    .bracket { stroke: #1a8f6e; stroke-width: 3; fill: none; stroke-linecap: round; transform-origin: 280px 85px; animation: openclose 2.6s ease-in-out infinite; }
+    @keyframes openclose {
+      0%, 100% { transform: scaleY(1); }
+      50%      { transform: scaleY(1.5); }
+    }
+    .tn5 { animation: drift 3.4s ease-in-out infinite; transform-origin: 280px 60px; }
+    @keyframes drift {
+      0%   { transform: translate(0px, 0px) rotate(0deg); }
+      45%  { transform: translate(0px, 28px) rotate(2deg); }
+      60%  { transform: translate(0px, 30px) rotate(-2deg); }
+      100% { transform: translate(0px, 0px) rotate(0deg); }
+    }
+    .spark { opacity: 0; animation: flash 3.4s ease-in-out infinite; }
+    @keyframes flash {
+      0%, 48%  { opacity: 0; }
+      58%      { opacity: 1; }
+      72%      { opacity: 0; }
+      100%     { opacity: 0; }
+    }
+    .label { font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 11px; fill: #44546b; }
+  </style>
+
+  <!-- closed chromatin, left: DNA coiled around nucleosomes -->
+  <circle class="nuc" cx="55" cy="85" r="22" />
+  <circle class="nuc" cx="110" cy="85" r="22" />
+  <circle class="nuc" cx="165" cy="85" r="22" />
+  <path class="strand closed-strand" d="M20,85 Q55,55 55,85 Q55,115 110,85 Q110,55 110,85 Q110,115 165,85 Q165,55 165,85 Q165,115 200,95" />
+
+  <!-- open, accessible chromatin region in the middle -->
+  <path class="strand open-strand" d="M200,95 Q240,78 280,85 Q320,92 360,95" />
+
+  <!-- bracket indicating the region opening up -->
+  <path class="bracket" d="M255,60 Q240,85 255,110" />
+  <path class="bracket" d="M305,60 Q320,85 305,110" />
+
+  <!-- closed chromatin, right: DNA coiled around nucleosomes -->
+  <path class="strand closed-strand" d="M360,95 Q395,115 395,85 Q395,55 450,85 Q450,115 505,85 Q505,55 540,85" />
+  <circle class="nuc-r" cx="395" cy="85" r="22" />
+  <circle class="nuc-r" cx="450" cy="85" r="22" />
+  <circle class="nuc-r" cx="505" cy="85" r="22" />
+
+  <!-- Tn5 transposase dimer, drifting down into the open region and tagmenting -->
+  <g class="tn5">
+    <circle cx="272" cy="45" r="11" fill="#e08a2b" />
+    <circle cx="289" cy="45" r="11" fill="#e08a2b" />
+  </g>
+
+  <!-- insertion flash: cut + adapter insertion -->
+  <g class="spark" transform="translate(280,85)">
+    <line x1="-10" y1="-10" x2="10" y2="10" stroke="#e03b2b" stroke-width="3" stroke-linecap="round" />
+    <line x1="10" y1="-10" x2="-10" y2="10" stroke="#e03b2b" stroke-width="3" stroke-linecap="round" />
+    <circle cx="0" cy="0" r="16" fill="none" stroke="#e03b2b" stroke-width="1.5" opacity="0.6" />
+  </g>
+
+  <text class="label" x="55" y="140" text-anchor="middle">closed chromatin</text>
+  <text class="label" x="280" y="140" text-anchor="middle">Tn5 tagmentation</text>
+  <text class="label" x="450" y="140" text-anchor="middle">closed chromatin</text>
+</svg>
