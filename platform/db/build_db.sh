@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+#
+# ATAC-62: build the platform demo database in one command.
+#
+# Creates the database from schema.sql, registers the released version from its
+# Batch job definition, then loads every finished run from its published
+# results. Run times and run settings come from Batch itself, so nothing in
+# here is typed in by hand except which runs to load.
+#
+# Usage:
+#   platform/db/build_db.sh [--force] [DB_PATH]
+#
+#   DB_PATH   where to write the database. Defaults to the path
+#             platform/app/db.py reads, so the app picks it up with no config.
+#   --force   overwrite DB_PATH if it is already there.
+#
+# Needs the AWS profile below and boto3. Set PYTHON to pick the interpreter,
+# for example PYTHON=~/.venvs/atac-platform/bin/python platform/db/build_db.sh
+#
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCHEMA="$HERE/schema.sql"
+REGISTER="$HERE/register_version.py"
+LOADER="$HERE/load_run.py"
+
+# platform/app/db.py resolves DB_PATH to platform/db/atac_platform.db.
+DEFAULT_DB="$HERE/atac_platform.db"
+
+PYTHON="${PYTHON:-python3}"
+PROFILE="atac"
+BUCKET="s3://atac-platform-husky"
+PIPELINE="atac-seq"
+VERSION="v1.1.2"
+JOB_DEFINITION="atac-pipeline:10"
+
+# run_id | label | results prefix under $BUCKET | Batch job id
+#
+# atac-run-6 is deliberately not here: atac-run-7 ran with the same settings
+# and published to the same prefix, so it overwrote atac-run-6's outputs and
+# loading both would file one set of results under two runs.
+#
+# atac-run-5 sits under a folder named test-min-samples-3 but actually ran with
+# min_samples 2. The folder name is wrong, the results are not, and the value
+# shown for the run comes from the job's own parameters rather than the path.
+RUNS=(
+  "1|full dataset|runs/full-20261211/results|420b17c9-96e4-44ee-9004-25ad83b657fa"
+  "2|smoke, rev 10|runs/smoke-rev10-20261211/results|4af285a6-3d46-45ea-b29a-44d1b9e4bae6"
+  "3|atac-run-5|runs/test-min-samples-3/result|53de92d9-b66d-4127-8025-a4486699cb06"
+  "4|atac-run-7|runs/test-min-samples-3/results|d0bd7945-4543-429f-80ae-47cb96effda5"
+  "5|atac-run-8|runs/test-min-samples-4/results|3d1e8b5e-c40d-4cd9-ba97-88cd9b0a3f88"
+  "6|atac-run-9|runs/test-min-samples-2_1/results|c33a93c2-4415-42da-9797-bb50336fea6d"
+)
+
+STEP="starting up"
+trap 'printf "\nbuild_db.sh failed during: %s\n" "$STEP" >&2' ERR
+
+step() {
+  STEP="$1"
+  printf '\n==> %s\n' "$1"
+}
+
+die() {
+  printf 'build_db.sh: %s\n' "$1" >&2
+  exit 2
+}
+
+# --- arguments ------------------------------------------------------------
+
+FORCE=0
+DB=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force) FORCE=1 ;;
+    -h|--help)
+      sed -n '3,19p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    -*) die "unknown option $1. Try --help" ;;
+    *)
+      [ -n "$DB" ] && die "give the database path once, not twice"
+      DB="$1"
+      ;;
+  esac
+  shift
+done
+DB="${DB:-$DEFAULT_DB}"
+
+# --- checks before anything is written ------------------------------------
+
+step "Checking what we need"
+
+for f in "$SCHEMA" "$REGISTER" "$LOADER"; do
+  [ -f "$f" ] || die "missing $f"
+done
+
+if [ -e "$DB" ] && [ "$FORCE" -ne 1 ]; then
+  die "$DB is already there. Pass --force to overwrite it, or give another path."
+fi
+
+command -v "$PYTHON" >/dev/null 2>&1 || die "no interpreter at $PYTHON. Set PYTHON."
+"$PYTHON" -c 'import boto3' 2>/dev/null \
+  || die "$PYTHON has no boto3, which the Batch lookups need.
+       pip install -r platform/app/requirements.txt, or set PYTHON to an
+       interpreter that has it."
+command -v aws >/dev/null 2>&1 || die "the aws CLI is not on PATH"
+aws --profile "$PROFILE" sts get-caller-identity >/dev/null 2>&1 \
+  || die "AWS profile '$PROFILE' is not usable. Check your credentials."
+
+echo "    interpreter  $PYTHON"
+echo "    database     $DB"
+echo "    profile      $PROFILE"
+
+# --- build ----------------------------------------------------------------
+
+step "Creating the database from schema.sql"
+rm -f "$DB"
+mkdir -p "$(dirname "$DB")"
+sqlite3 "$DB" < "$SCHEMA"
+echo "    $(basename "$DB") created"
+
+step "Registering $PIPELINE $VERSION from $JOB_DEFINITION"
+"$PYTHON" "$REGISTER" \
+  --db "$DB" \
+  --pipeline "$PIPELINE" \
+  --version "$VERSION" \
+  --job-definition "$JOB_DEFINITION" \
+  --profile "$PROFILE"
+
+for entry in "${RUNS[@]}"; do
+  IFS='|' read -r run_id label prefix job_id <<<"$entry"
+  step "Loading run $run_id ($label) from $prefix"
+  "$PYTHON" "$LOADER" \
+    --db "$DB" \
+    --results "$BUCKET/$prefix" \
+    --run-id "$run_id" \
+    --create-run \
+    --version "$VERSION" \
+    --pipeline "$PIPELINE" \
+    --job-definition "$JOB_DEFINITION" \
+    --batch-job-id "$job_id" \
+    --status SUCCEEDED \
+    --submitted-by "build_db.sh" \
+    --profile "$PROFILE"
+done
+
+# --- summary --------------------------------------------------------------
+
+step "Summary"
+"$PYTHON" - "$DB" <<'PY'
+import sqlite3
+import sys
+
+conn = sqlite3.connect(sys.argv[1])
+conn.row_factory = sqlite3.Row
+conn.execute("PRAGMA foreign_keys = ON")
+
+print()
+print("Versions")
+versions = conn.execute(
+    """SELECT p.name AS pipeline, v.version_id, v.tag, v.job_definition_arn,
+              v.image_uri,
+              (SELECT COUNT(*) FROM version_settings s
+                WHERE s.version_id = v.version_id) AS settings
+         FROM versions v JOIN pipelines p ON p.pipeline_id = v.pipeline_id
+        ORDER BY v.version_id"""
+).fetchall()
+for v in versions:
+    print(f"  {v['pipeline']} {v['tag']}  {v['job_definition_arn']}"
+          f"  {v['settings']} settings")
+    print(f"    image  {v['image_uri']}")
+
+print()
+print("Runs")
+runs = conn.execute(
+    """SELECT r.run_id, v.tag, r.status, r.started_at, r.finished_at,
+              r.s3_output_path,
+              (SELECT value FROM run_settings s
+                WHERE s.run_id = r.run_id AND s.name = 'min_samples')
+                AS min_samples,
+              (SELECT value FROM run_settings s
+                WHERE s.run_id = r.run_id AND s.name = 'samplesheet')
+                AS samplesheet,
+              (SELECT COUNT(*) FROM run_settings s
+                WHERE s.run_id = r.run_id) AS settings,
+              (SELECT COUNT(*) FROM samples s WHERE s.run_id = r.run_id)
+                AS samples,
+              (SELECT COUNT(*) FROM atac_regions a WHERE a.run_id = r.run_id)
+                AS regions
+         FROM runs r JOIN versions v ON v.version_id = r.version_id
+        ORDER BY r.run_id"""
+).fetchall()
+def data_note(row):
+    """Runs off the smoke samplesheet are test data, not findings."""
+    sheet = row["samplesheet"] or ""
+    return "(test data)" if "/smoke/" in sheet else ""
+
+
+head = (f"  {'run':>3}  {'tag':8}  {'min_samples':>11}  {'samples':>7}"
+        f"  {'regions':>8}  {'started':19}  {'finished':19}  {'data':11}")
+print(head)
+print("  " + "-" * (len(head) - 2))
+for r in runs:
+    print(f"  {r['run_id']:>3}  {r['tag']:8}  {str(r['min_samples'] or '-'):>11}"
+          f"  {r['samples']:>7}  {r['regions']:>8,}"
+          f"  {r['started_at'] or '-':19}  {r['finished_at'] or '-':19}"
+          f"  {data_note(r):11}")
+for r in runs:
+    note = f"  {data_note(r)}" if data_note(r) else ""
+    print(f"  run {r['run_id']}  {r['status']}  {r['settings']} settings"
+          f"  {r['s3_output_path']}{note}")
+    print(f"         samplesheet  {r['samplesheet'] or '-'}")
+
+print()
+print("Rows per table")
+tables = [
+    row[0] for row in conn.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table'"
+        " AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    )
+]
+width = max(len(t) for t in tables)
+total = 0
+for table in tables:
+    n = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    total += n
+    print(f"  {table.ljust(width)}  {n:>9,}")
+print(f"  {'TOTAL'.ljust(width)}  {total:>9,}")
+
+problems = conn.execute("PRAGMA foreign_key_check").fetchall()
+print()
+print(f"foreign_key_check: {'clean' if not problems else str(len(problems)) + ' bad rows'}")
+conn.close()
+if problems:
+    sys.exit(1)
+PY
+
+printf '\nDone. %s is ready.\n' "$DB"

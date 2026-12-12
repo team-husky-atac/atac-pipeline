@@ -20,6 +20,16 @@ jobs:
       - name: Run the platform schema tests
         run: python3 tests/test_schema.py -v
 
+      # The loader tests (ATAC-60). Standard library only, and they build
+      # their own fixture, so there is nothing to install and no AWS needed.
+      - name: Run the loader tests
+        run: python -m unittest tests.test_load_run
+
+      # The version registration tests (ATAC-61). Same deal: the job
+      # definition parameters come from a fixture, not from AWS Batch.
+      - name: Run the version registration tests
+        run: python -m unittest tests.test_register_version
+
   image-smoke-test:
     runs-on: ubuntu-latest
     defaults:

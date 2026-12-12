@@ -16,3 +16,6 @@ platform/app/venv/
 
 # macOS
 .DS_Store
+# The platform database. platform/db/build_db.sh builds it from schema.sql,
+# the job definition and the published run outputs, so it is not committed.
+platform/db/atac_platform.db
